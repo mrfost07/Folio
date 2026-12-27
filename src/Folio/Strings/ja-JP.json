@@ -1169,7 +1169,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "更新後に更新内容を表示",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "Folio が新しいバージョンに更新された後、更新内容ウィンドウを一度開きます。",
   "Settings.Update.AutoDownload": "アップデートを自動でインストール",
-  "Settings.Update.AutoDownloadDescription": "新しいバージョンはバックグラウンドでダウンロードされます。Folio は短いお知らせを表示してから、インストールして再起動します。すべてのユーザー用にインストールされている場合は Windows での許可が必要なため、タイミングを選べます。従量制課金接続は使用しません。",
+  "Settings.Update.AutoDownloadDescription": "新しいバージョンはバックグラウンドでダウンロードされます。Folio は短いお知らせを表示してから、インストールして再起動します。すべてのユーザー用にインストールされている場合は Windows での許可が必要なため、タイミングを選べます。モバイルデータ通信は使用しません。",
   "Settings.Update.ShowUpdateToast": "更新通知を表示",
   "Settings.Update.ShowUpdateToastDescription": "新しいバージョンの検出時やダウンロード完了時にシステム通知で知らせます。",
   "Settings.Update.Check": "チェック",

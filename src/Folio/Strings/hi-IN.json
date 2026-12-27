@@ -1172,7 +1172,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "अपडेट के बाद रिलीज़ नोट्स दिखाएँ",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "Folio के नए वर्शन में अपडेट होने के बाद रिलीज़ नोट्स विंडो एक बार खुलती है।",
   "Settings.Update.AutoDownload": "अपडेट स्वतः इंस्टॉल करें",
-  "Settings.Update.AutoDownloadDescription": "नए संस्करण पृष्ठभूमि में डाउनलोड होते हैं। Folio छोटी सूचना दिखाता है, फिर उन्हें इंस्टॉल करके फिर से शुरू होता है। यदि Folio सभी उपयोगकर्ताओं के लिए इंस्टॉल है, तो Windows को आपकी अनुमति चाहिए, इसलिए समय आप चुनते हैं। मीटर्ड कनेक्शन कभी उपयोग नहीं होते।",
+  "Settings.Update.AutoDownloadDescription": "नए संस्करण पृष्ठभूमि में डाउनलोड होते हैं। Folio छोटी सूचना दिखाता है, फिर उन्हें इंस्टॉल करके फिर से शुरू होता है। यदि Folio सभी उपयोगकर्ताओं के लिए इंस्टॉल है, तो Windows को आपकी अनुमति चाहिए, इसलिए समय आप चुनते हैं। मोबाइल डेटा कभी उपयोग नहीं होता।",
   "Settings.Update.ShowUpdateToast": "अपडेट सूचनाएँ दिखाएँ",
   "Settings.Update.ShowUpdateToastDescription": "नया वर्शन उपलब्ध होने या डाउनलोड होने पर सिस्टम सूचना दिखाता है।",
   "Settings.Update.Check": "जांचें",

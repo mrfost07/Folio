@@ -1172,7 +1172,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "Mostrar notas de la versión tras actualizar",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "Abre una vez la ventana de notas de la versión después de que Folio se actualice a una nueva versión.",
   "Settings.Update.AutoDownload": "Instalar actualizaciones automáticamente",
-  "Settings.Update.AutoDownloadDescription": "Las versiones nuevas se descargan en segundo plano. Folio muestra un breve aviso, las instala y se reinicia. Si Folio está instalado para todos los usuarios, Windows necesita tu permiso, así que tú eliges cuándo. Nunca se usan conexiones de uso medido.",
+  "Settings.Update.AutoDownloadDescription": "Las versiones nuevas se descargan en segundo plano. Folio muestra un breve aviso, las instala y se reinicia. Si Folio está instalado para todos los usuarios, Windows necesita tu permiso, así que tú eliges cuándo. Nunca se usan datos móviles.",
   "Settings.Update.ShowUpdateToast": "Mostrar notificaciones de actualización",
   "Settings.Update.ShowUpdateToastDescription": "Muestra una notificación del sistema cuando hay una nueva versión disponible o descargada.",
   "Settings.Update.Check": "Comprobar",

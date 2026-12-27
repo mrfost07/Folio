@@ -3586,7 +3586,7 @@ public partial class App : Application
     /// <summary>
     /// Background auto-download (the PowerToys downloadUpdatesAutomatically
     /// flow): after any check that offers an update, download it silently —
-    /// never on a metered connection, never twice at once, never when an
+    /// never over mobile data, never twice at once, never when an
     /// installer is already on disk. A short notice follows, and the update
     /// installs; where Windows needs permission, a toast asks for a click.
     /// </summary>
@@ -3609,7 +3609,7 @@ public partial class App : Application
         if (!UpdateAutoDownloadPolicy.ShouldAutoDownload(
                 SettingsService.Settings.AutoDownloadUpdates,
                 isDirectInstallerDelivery: !DistributionService.IsMicrosoftStore,
-                isMeteredConnection: UpdateNetworkCostPolicy.IsMeteredConnection(),
+                isMeteredConnection: UpdateNetworkCostPolicy.IsCostlyConnection(),
                 isDownloadInProgress: AppUpdateService.IsDownloadInProgress,
                 hasReadyInstaller: false))
         {
@@ -3899,7 +3899,7 @@ public partial class App : Application
         // says everything this one would.
         if (GetAutomaticUpdateService() is not null &&
             _failedUpdateDownload is null &&
-            !UpdateNetworkCostPolicy.IsMeteredConnection())
+            !UpdateNetworkCostPolicy.IsCostlyConnection())
         {
             return;
         }

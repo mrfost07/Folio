@@ -11,7 +11,7 @@
 > External pull requests are not being merged at this time — bug reports, ideas, and discussions are very welcome via Issues / Discussions. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [![CI](https://github.com/mrfost07/Folio/actions/workflows/ci.yml/badge.svg)](https://github.com/mrfost07/Folio/actions/workflows/ci.yml)
-[![Release 1.6.1](https://img.shields.io/badge/release-1.6.1-2563EB.svg)](https://github.com/mrfost07/Folio/releases/tag/v1.6.1)
+[![Release 1.6.2](https://img.shields.io/badge/release-1.6.2-2563EB.svg)](https://github.com/mrfost07/Folio/releases/tag/v1.6.2)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11-0078D4.svg)](#system-requirements)
 [![x64 and ARM64](https://img.shields.io/badge/architecture-x64%20%7C%20ARM64-5C2D91.svg)](#download)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
@@ -54,10 +54,10 @@ All thirteen selectable languages share the same resource-key and formatting-pla
 
 ## Download
 
-Download Folio 1.6.1 from [GitHub Releases](https://github.com/mrfost07/Folio/releases/tag/v1.6.1):
+Download Folio 1.6.2 from [GitHub Releases](https://github.com/mrfost07/Folio/releases/tag/v1.6.2):
 
-- [Folio 1.6.1 for x64](https://github.com/mrfost07/Folio/releases/download/v1.6.1/Folio_Setup_1.6.1_x64.exe), recommended for most Intel and AMD PCs.
-- [Folio 1.6.1 for ARM64](https://github.com/mrfost07/Folio/releases/download/v1.6.1/Folio_Setup_1.6.1_arm64.exe), recommended for Snapdragon, Surface Pro X, and other Windows on ARM PCs.
+- [Folio 1.6.2 for x64](https://github.com/mrfost07/Folio/releases/download/v1.6.2/Folio_Setup_1.6.2_x64.exe), recommended for most Intel and AMD PCs.
+- [Folio 1.6.2 for ARM64](https://github.com/mrfost07/Folio/releases/download/v1.6.2/Folio_Setup_1.6.2_arm64.exe), recommended for Snapdragon, Surface Pro X, and other Windows on ARM PCs.
 
 Both packages are Full Native AOT builds with the matching private Windows App Runtime 2.5.1, so they can install offline without downloading a separate .NET 10 or Windows App Runtime package.
 
@@ -142,6 +142,13 @@ Every release publishes a matching `.sha256` sidecar for each installer. Code si
 - Back up and restore settings locally, or back up todos, quick captures, and widget styles to your own WebDAV server on a schedule; passwords live in Windows Credential Manager, each data domain toggles independently, and remote snapshots can be browsed and restored in merge or snapshot-faithful mode.
 - Export a privacy-filtered diagnostics package for troubleshooting.
 - Recover settings from resilient snapshots, flush pending changes during shutdown, and report save failures instead of silently reverting to defaults.
+
+## What's new in 1.6.2
+
+- **Updates install over metered Wi-Fi** too. Mobile data is still never used.
+- **The update message appears again** in English.
+
+See the [1.6.2 release notes](docs/releases/v1.6.2.md).
 
 ## What's new in 1.6.1
 
@@ -292,8 +299,8 @@ ISCC.exe /DFolioNativeAot=1 /DFolioBundledRuntime=1 /DMyAppReleaseDir=..\.artifa
 Expected outputs:
 
 ```text
-Output\Folio_Setup_1.6.1_x64.exe
-Output\Folio_Setup_1.6.1_arm64.exe
+Output\Folio_Setup_1.6.2_x64.exe
+Output\Folio_Setup_1.6.2_arm64.exe
 ```
 
 See [Publishing a release](docs/publishing.md) for the build on GitHub and the update signature.

@@ -1172,7 +1172,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "আপডেটের পরে রিলিজ নোট দেখান",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "Folio নতুন সংস্করণে আপডেট হওয়ার পরে রিলিজ নোট উইন্ডোটি একবার খোলে।",
   "Settings.Update.AutoDownload": "আপডেট স্বয়ংক্রিয়ভাবে ইনস্টল করুন",
-  "Settings.Update.AutoDownloadDescription": "নতুন সংস্করণ ব্যাকগ্রাউন্ডে ডাউনলোড হয়। Folio ছোট একটি বার্তা দেখায়, তারপর ইনস্টল করে আবার চালু হয়। Folio সব ব্যবহারকারীর জন্য ইনস্টল করা থাকলে Windows-এর আপনার অনুমতি লাগে, তাই সময় আপনি বেছে নেন। মিটার্ড সংযোগ কখনও ব্যবহার হয় না।",
+  "Settings.Update.AutoDownloadDescription": "নতুন সংস্করণ ব্যাকগ্রাউন্ডে ডাউনলোড হয়। Folio ছোট একটি বার্তা দেখায়, তারপর ইনস্টল করে আবার চালু হয়। Folio সব ব্যবহারকারীর জন্য ইনস্টল করা থাকলে Windows-এর আপনার অনুমতি লাগে, তাই সময় আপনি বেছে নেন। মোবাইল ডেটা কখনও ব্যবহার হয় না।",
   "Settings.Update.ShowUpdateToast": "আপডেট বিজ্ঞপ্তি দেখান",
   "Settings.Update.ShowUpdateToastDescription": "নতুন সংস্করণ পাওয়া গেলে বা ডাউনলোড শেষ হলে সিস্টেম বিজ্ঞপ্তি দেখায়।",
   "Settings.Update.Check": "চেক করুন",

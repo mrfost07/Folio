@@ -24,7 +24,7 @@ Keep a copy of the private key somewhere safe, away from this PC. Installed copi
 3. Check the signatures and the feed without changing anything online.
 
    ```powershell
-   .\scripts\Publish-FolioRelease.ps1 -Version 1.6.1 -Summary "One sentence about the release." -Preview
+   .\scripts\Publish-FolioRelease.ps1 -Version 1.6.2 -Summary "One sentence about the release." -Preview
    ```
 
 4. Run the same command without `-Preview`. It signs the draft, makes it public, and updates `update/stable.json` and the download page on the website.
@@ -33,7 +33,7 @@ Keep a copy of the private key somewhere safe, away from this PC. Installed copi
 
 - Every ten minutes they read [update/stable.json](https://mrfost07.github.io/folio/update/stable.json), which is under 1 KB. If the website can't be reached, they ask GitHub for the latest release.
 - A newer version is offered only if its signature matches the version, the processor type and the SHA-256.
-- The download starts at once, except on metered connections. The SHA-256 is checked after the download and again right before the installer runs.
+- The download starts at once, except over mobile data, while roaming, or over a data limit. Folio 1.6.1 and earlier also skip Wi-Fi that Windows marks as metered. The SHA-256 is checked after the download and again right before the installer runs.
 - A notice counts down 20 seconds, then the update installs and Folio restarts. **Later** waits an hour. The notice waits for full-screen apps, open Folio windows and file transfers. The settings are backed up first. After three failed tries, that version waits for a click.
 - Folio 1.6.0 has no notice. It installs once the PC has been unused for five minutes.
 - Folio installed for all users always waits for a click, because Windows asks for administrator permission.

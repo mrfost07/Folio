@@ -1172,7 +1172,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "Show release notes after update",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "Open the release-notes window once after Folio updates to a new version.",
   "Settings.Update.AutoDownload": "Install updates automatically",
-  "Settings.Update.AutoDownloadDescription": "New versions download in the background. Folio shows a short notice, then installs them and restarts. If Folio is installed for all users, Windows needs your permission, so you choose when. Metered connections are never used.",
+  "Settings.Update.AutoDownloadDescription": "New versions download in the background. Folio shows a short notice, then installs them and restarts. If Folio is installed for all users, Windows needs your permission, so you choose when. Mobile data is never used.",
   "Settings.Update.ShowUpdateToast": "Show update notifications",
   "Settings.Update.ShowUpdateToastDescription": "Show a system notification when a new version is available or downloaded.",
   "Settings.Update.Check": "Check",

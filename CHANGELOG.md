@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.2 - 2026-12-27
+
+#### Bug fixes
+
+- **Updates install over metered Wi-Fi.** Folio found new versions but never downloaded them when Windows marked the Wi-Fi as metered. It now downloads them there too, about 35 MB for each update. Mobile data, roaming, and connections over their data limit are still skipped.
+- **The update message appears again.** The "What's new" button kept Windows from showing the "Folio update available" notification in English.
+
 ## 1.6.1 - 2026-12-27
 
 #### New features

@@ -1172,7 +1172,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "عرض ملاحظات الإصدار بعد التحديث",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "يفتح نافذة ملاحظات الإصدار مرة واحدة بعد تحديث Folio إلى إصدار جديد.",
   "Settings.Update.AutoDownload": "تثبيت التحديثات تلقائيًا",
-  "Settings.Update.AutoDownloadDescription": "تُنزَّل الإصدارات الجديدة في الخلفية. يعرض Folio إشعارًا قصيرًا ثم يثبتها ويعيد التشغيل. إذا كان Folio مثبتًا لجميع المستخدمين، يحتاج Windows إلى إذنك، لذا تختار أنت الوقت. لا تُستخدم الاتصالات المحدودة أبدًا.",
+  "Settings.Update.AutoDownloadDescription": "تُنزَّل الإصدارات الجديدة في الخلفية. يعرض Folio إشعارًا قصيرًا ثم يثبتها ويعيد التشغيل. إذا كان Folio مثبتًا لجميع المستخدمين، يحتاج Windows إلى إذنك، لذا تختار أنت الوقت. لا تُستخدم بيانات الهاتف المحمول أبدًا.",
   "Settings.Update.ShowUpdateToast": "إظهار إشعارات التحديث",
   "Settings.Update.ShowUpdateToastDescription": "يعرض إشعارًا من النظام عند توفر إصدار جديد أو اكتمال تنزيله.",
   "Settings.Update.Check": "تحقق",

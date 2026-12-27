@@ -1172,7 +1172,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "업데이트 후 업데이트 내용 표시",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "Folio가 새 버전으로 업데이트된 후 업데이트 내용 창을 한 번 엽니다.",
   "Settings.Update.AutoDownload": "업데이트 자동 설치",
-  "Settings.Update.AutoDownloadDescription": "새 버전은 백그라운드에서 다운로드됩니다. Folio가 짧은 알림을 표시한 뒤 설치하고 다시 시작합니다. 모든 사용자용으로 설치된 경우 Windows의 허용이 필요하므로 시점을 직접 선택합니다. 데이터 통신 연결은 사용하지 않습니다.",
+  "Settings.Update.AutoDownloadDescription": "새 버전은 백그라운드에서 다운로드됩니다. Folio가 짧은 알림을 표시한 뒤 설치하고 다시 시작합니다. 모든 사용자용으로 설치된 경우 Windows의 허용이 필요하므로 시점을 직접 선택합니다. 모바일 데이터는 사용하지 않습니다.",
   "Settings.Update.ShowUpdateToast": "업데이트 알림 표시",
   "Settings.Update.ShowUpdateToastDescription": "새 버전이 있거나 다운로드가 완료되면 시스템 알림으로 알려 줍니다.",
   "Settings.Update.Check": "업데이트 확인",

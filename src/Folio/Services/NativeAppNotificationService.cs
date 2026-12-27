@@ -234,7 +234,7 @@ public sealed class NativeAppNotificationService : IDisposable
                     var appComboBox = new AppNotificationComboBox(comboBox.Id);
                     if (!string.IsNullOrWhiteSpace(comboBox.Title))
                     {
-                        appComboBox.SetTitle(comboBox.Title);
+                        appComboBox.SetTitle(ToAttributeText(comboBox.Title));
                     }
 
                     foreach (var item in comboBox.Items)
@@ -242,7 +242,7 @@ public sealed class NativeAppNotificationService : IDisposable
                         if (!string.IsNullOrWhiteSpace(item.Id) &&
                             !string.IsNullOrWhiteSpace(item.Text))
                         {
-                            appComboBox.AddItem(item.Id, item.Text);
+                            appComboBox.AddItem(item.Id, ToAttributeText(item.Text));
                         }
                     }
 
@@ -264,7 +264,7 @@ public sealed class NativeAppNotificationService : IDisposable
                         continue;
                     }
 
-                    var button = new AppNotificationButton(action.Text);
+                    var button = new AppNotificationButton(ToAttributeText(action.Text));
                     foreach (var (key, value) in action.Arguments)
                     {
                         button.AddArgument(key, value);
@@ -293,6 +293,13 @@ public sealed class NativeAppNotificationService : IDisposable
             return false;
         }
     }
+
+    /// <summary>
+    /// The notification builder puts these texts between single quotes without
+    /// escaping them, so "What's new" on a button made the XML invalid and the
+    /// whole notification was dropped. The typographic apostrophe is safe.
+    /// </summary>
+    private static string ToAttributeText(string text) => text.Replace('\'', '\u2019');
 
     public async Task<IReadOnlyList<NativeAppNotificationSnapshot>> GetAllAsync()
     {

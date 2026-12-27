@@ -6,8 +6,8 @@
 ; ISCC /DFolioNativeAot=1 /DFolioBundledRuntime=1 /DMyAppReleaseDir=<publish 目录> Folio.iss
 
 #define MyAppName "Folio"
-#define MyAppVersion "1.6.1"
-#define MyAppVersionInfo "1.6.1.0"
+#define MyAppVersion "1.6.2"
+#define MyAppVersionInfo "1.6.2.0"
 #define MyAppPublisher "Mark Renier B. Fostanes"
 #define MyAppExeName "Folio.exe"
 #define MyAppOutputBaseName "Folio_Setup"

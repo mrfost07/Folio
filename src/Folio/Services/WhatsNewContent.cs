@@ -21,7 +21,7 @@ internal sealed record WhatsNewStep(
 /// </summary>
 internal static class WhatsNewContent
 {
-    internal const string Version = "1.6.1";
+    internal const string Version = "1.6.2";
 
     internal static IReadOnlyList<WhatsNewStep> Steps { get; } =
     [

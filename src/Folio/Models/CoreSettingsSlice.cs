@@ -74,8 +74,8 @@ public sealed class CoreSettingsSlice
 
     /// <summary>
     /// Whether a discovered update is downloaded in the background (direct
-    /// channel only). Installation itself always waits for the user; metered
-    /// connections are skipped by the download trigger.
+    /// channel only). The download trigger skips mobile data, roaming, and
+    /// connections over their data limit.
     /// </summary>
     public bool AutoDownloadUpdates { get; set; } = true;
 

@@ -1172,7 +1172,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "Показывать заметки о версии после обновления",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "Один раз открывает окно заметок о версии после обновления Folio до новой версии.",
   "Settings.Update.AutoDownload": "Устанавливать обновления автоматически",
-  "Settings.Update.AutoDownloadDescription": "Новые версии загружаются в фоне. Folio показывает короткое уведомление, затем устанавливает их и перезапускается. Если Folio установлен для всех пользователей, Windows нужно ваше разрешение, поэтому время выбираете вы. Лимитные подключения не используются.",
+  "Settings.Update.AutoDownloadDescription": "Новые версии загружаются в фоне. Folio показывает короткое уведомление, затем устанавливает их и перезапускается. Если Folio установлен для всех пользователей, Windows нужно ваше разрешение, поэтому время выбираете вы. Мобильный интернет не используется.",
   "Settings.Update.ShowUpdateToast": "Показывать уведомления об обновлениях",
   "Settings.Update.ShowUpdateToastDescription": "Показывает системное уведомление, когда новая версия доступна или скачана.",
   "Settings.Update.Check": "Проверить",

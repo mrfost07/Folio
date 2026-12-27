@@ -1495,7 +1495,7 @@
   "Settings.Update.ShowReleaseNotesAfterUpdate": "更新後顯示更新內容",
   "Settings.Update.ShowReleaseNotesAfterUpdateDescription": "Folio 更新到新版本後，自動開啟一次更新內容視窗。",
   "Settings.Update.AutoDownload": "自動安裝更新",
-  "Settings.Update.AutoDownloadDescription": "新版本會在背景下載。Folio 會顯示簡短通知，然後安裝並重新啟動。如果 Folio 是為所有使用者安裝的，Windows 需要你的許可，因此由你選擇時間。不會使用計量付費連線。",
+  "Settings.Update.AutoDownloadDescription": "新版本會在背景下載。Folio 會顯示簡短通知，然後安裝並重新啟動。如果 Folio 是為所有使用者安裝的，Windows 需要你的許可，因此由你選擇時間。不會使用行動數據。",
   "Settings.Update.ShowUpdateToast": "顯示更新通知",
   "Settings.Update.ShowUpdateToastDescription": "發現新版本或下載完成時透過系統通知提醒。",
   "Settings.GlobalHotkey.ChangeTooltip": "更改全域快速鍵",

@@ -3,14 +3,14 @@
 namespace Folio.Services;
 
 /// <summary>
-/// Metered-connection detection for the background auto-download (a direct
-/// port of PowerToys' runner check): WWAN profiles, roaming, over-limit, and
-/// fixed/variable cost networks all count as metered, and an auto-download
-/// must never silently burn a cellular data plan.
+/// Keeps the background auto-download off connections where it could cost
+/// money: mobile data, roaming, and a plan over its data limit. Wi-Fi that
+/// Windows marks as metered does not count, because an update is only about
+/// 35 MB and Folio would otherwise never update itself there.
 /// </summary>
 public static class UpdateNetworkCostPolicy
 {
-    public static bool IsMeteredConnection()
+    public static bool IsCostlyConnection()
     {
         try
         {
@@ -26,9 +26,7 @@ public static class UpdateNetworkCostPolicy
             }
 
             ConnectionCost cost = profile.GetConnectionCost();
-            return cost.Roaming ||
-                cost.OverDataLimit ||
-                cost.NetworkCostType is NetworkCostType.Fixed or NetworkCostType.Variable;
+            return cost.Roaming || cost.OverDataLimit;
         }
         catch (Exception)
         {
