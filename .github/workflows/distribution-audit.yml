@@ -13,6 +13,11 @@ on:
         required: false
         default: 'Folio'
         type: string
+      draft-release:
+        description: 'Attach the installers to a draft GitHub release for scripts/Publish-FolioRelease.ps1'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -314,3 +319,68 @@ jobs:
             }
           }
           Write-Host 'All signed installers passed Authenticode verification.'
+
+  draft-release:
+    name: Prepare the draft release
+    needs: [aggregate, verify-signature]
+    if: >-
+      !cancelled() && inputs.draft-release &&
+      needs.aggregate.result == 'success' &&
+      (inputs.signing-policy == '' || needs.verify-signature.result == 'success')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout release notes and versions
+        uses: actions/checkout@v4
+
+      - name: Download installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.signing-policy == '' && 'stage7c1-*-distribution' || 'signed-installers' }}
+          path: installers
+
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          .\scripts\Test-FolioDirectReleaseConsistency.ps1
+          [xml]$project = Get-Content -LiteralPath .\src\Folio\Folio.csproj -Raw
+          $version = @($project.Project.PropertyGroup.Version | Where-Object { $_ })[0]
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Update an installed copy of the published release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo '${{ github.repository }}' --pattern 'Folio_Setup_*_x64.exe' --dir previous
+          if ($LASTEXITCODE -ne 0) { throw 'The published release could not be downloaded.' }
+          $new = @(Get-ChildItem .\installers -Recurse -File -Filter 'Folio_Setup_${{ steps.version.outputs.version }}_x64.exe')
+          .\scripts\Test-FolioInPlaceUpdate.ps1 `
+            -PreviousInstaller (Get-ChildItem .\previous -File)[0].FullName `
+            -NewInstaller $new[0].FullName `
+            -ExpectedVersion '${{ steps.version.outputs.version }}'
+
+      - name: Create the draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $files = foreach ($architecture in 'x64', 'arm64') {
+            $name = "Folio_Setup_${version}_$architecture.exe"
+            $installer = @(Get-ChildItem -LiteralPath .\installers -Recurse -File -Filter $name)
+            if ($installer.Count -ne 1) { throw "Expected one $name; found $($installer.Count)." }
+            $hash = (Get-FileHash -LiteralPath $installer[0].FullName -Algorithm SHA256).Hash
+            Set-Content -LiteralPath ".\$name.sha256" -Value "$hash  $name" -Encoding ascii
+            $installer[0].FullName
+            ".\$name.sha256"
+          }
+          # Only a draft: the update signature is added on the maintainer's PC,
+          # because the private key never enters GitHub.
+          gh release create "v$version" $files --draft --target '${{ github.sha }}' `
+            --title "Folio $version" --notes-file ".\docs\releases\v$version.md"
+          if ($LASTEXITCODE -ne 0) { throw 'The draft release could not be created.' }

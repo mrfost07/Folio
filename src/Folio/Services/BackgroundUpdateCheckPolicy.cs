@@ -1,31 +1,25 @@
-﻿using Folio.Models;
-
 namespace Folio.Services;
 
 /// <summary>
-/// Pure pacing rules for the periodic background update-check loop (the
-/// PowerToys runner cadence): a definitive answer — new version found or
-/// verifiably up to date — waits a full day, while anything that left the
-/// question open retries in two hours. Invalid manifests retry short too:
-/// a partially deployed feed self-heals on the next attempt. The short
-/// retry exists because deskbox.fun DNS blackouts on individual machines
-/// are a documented field reality, and a one-shot launch check that fails
-/// used to silence updates for the whole process lifetime.
+/// Pacing for the background update check and its downloads. The feed is a
+/// static file under 1 KB that GitHub's servers keep for ten minutes, so
+/// asking more often would only return the same copy.
 /// </summary>
 public static class BackgroundUpdateCheckPolicy
 {
-    public static readonly TimeSpan DefinitiveAnswerInterval = TimeSpan.FromHours(24);
-    public static readonly TimeSpan FailureRetryInterval = TimeSpan.FromHours(2);
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(10);
 
-    public static bool IsDefinitive(AppUpdateCheckStatus status)
-    {
-        return status is AppUpdateCheckStatus.UpdateAvailable or AppUpdateCheckStatus.UpToDate;
-    }
+    /// <summary>
+    /// How often a routine check stores its time on disk. The time in memory
+    /// is always current.
+    /// </summary>
+    public static readonly TimeSpan SaveInterval = TimeSpan.FromHours(6);
 
-    public static TimeSpan GetDelayUntilNextCheck(AppUpdateCheckStatus? status)
-    {
-        return status is not null && IsDefinitive(status.Value)
-            ? DefinitiveAnswerInterval
-            : FailureRetryInterval;
-    }
+    /// <summary>
+    /// Wait before downloading a version again after it failed: 20 minutes,
+    /// 40, and so on up to about 5 hours. Without it, a broken release would
+    /// download its installer again at every check.
+    /// </summary>
+    public static TimeSpan GetDownloadRetryDelay(int failures) =>
+        CheckInterval * (1 << Math.Clamp(failures, 1, 5));
 }

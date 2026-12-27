@@ -26,6 +26,21 @@ public sealed class FolioUpdaterTests
     }
 
     [Fact]
+    public void UnattendedInstallerArguments_OpenNoWindow()
+    {
+        IReadOnlyList<string> arguments = Folio.Updater.Program.BuildInstallerArguments(
+            @"D:\Apps\Folio",
+            silent: true,
+            Folio.Updater.DirectInstallScope.CurrentUser,
+            unattended: true);
+
+        Assert.Contains("/VERYSILENT", arguments);
+        Assert.Contains("/SUPPRESSMSGBOXES", arguments);
+        Assert.DoesNotContain("/SILENT", arguments);
+        Assert.Contains("/NORESTART", arguments);
+    }
+
+    [Fact]
     public void MachineWideInstallerArguments_PreserveAllUsersScope()
     {
         IReadOnlyList<string> arguments = Folio.Updater.Program.BuildInstallerArguments(

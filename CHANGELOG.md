@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 - 2026-12-27
 
 #### New features
 
 - **Items stay where they are.** Dropping a file, folder, or app into a widget now shows the item itself instead of creating a shortcut. Its path does not change, it stays visible on the desktop, and moving it to another widget leaves nothing behind in the first one. Ctrl copies, Shift moves, and Alt creates a shortcut. **Delete** on such an item removes it from the widget only.
 - **Shortcuts from earlier versions are replaced once.** At the first start, hidden desktop originals become visible again, take the place of the shortcuts Folio had created, and those shortcuts go to the Recycle Bin. Shortcuts you edited, and ones whose original is gone, are left alone. The **Hide originals** tray command is gone.
 - **Hide desktop icons** in the tray menu clears the desktop screen and leaves only the widgets. The files are not marked hidden or moved, and File Explorer still lists them.
+- **Automatic updates.** Folio checks for a new version every ten minutes instead of once a day, downloads it in the background, and installs it once the PC has been unused for five minutes. It waits for full-screen apps, open Folio windows, and file transfers, backs up the settings first, and stops after three failed tries. The installer now suggests installing for the current user, which needs no administrator permission. Installations for all users keep their place and still wait for a click. The setting is now called **Install updates automatically**.
+- **Signed updates.** Every update carries a signature over its version, processor type, and SHA-256. Folio neither offers nor runs an installer without a valid one, and an update that was already downloaded is used after a restart instead of being downloaded again.
 
 #### Fixes
 

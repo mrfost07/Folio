@@ -33,7 +33,7 @@ public sealed class NonAdminExecutionContractTests
     {
         string installer = File.ReadAllText(TestPaths.FromRepository("installer/Folio.iss"));
 
-        Assert.Contains("PrivilegesRequired=admin", installer, StringComparison.Ordinal);
+        Assert.Contains("PrivilegesRequired=lowest", installer, StringComparison.Ordinal);
         Assert.Contains("PrivilegesRequiredOverridesAllowed=dialog commandline", installer, StringComparison.Ordinal);
         Assert.Contains("UsePreviousPrivileges=yes", installer, StringComparison.Ordinal);
         Assert.Contains("runasoriginaluser", installer, StringComparison.OrdinalIgnoreCase);

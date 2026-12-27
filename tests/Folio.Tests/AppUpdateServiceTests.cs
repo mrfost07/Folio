@@ -10,7 +10,33 @@ namespace Folio.Tests;
 
 public sealed class AppUpdateServiceTests : IDisposable
 {
+    private const string Sha256A = "8ECB3092AE5BD6883F8A75BBEA03D9800251E0C23FDBE1BF4D91FD3A62565561";
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), "Folio.Tests", Guid.NewGuid().ToString("N"));
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    private string PublicKey => Convert.ToBase64String(_key.ExportSubjectPublicKeyInfo());
+
+    private string Sign(string version, string sha256, string? architecture = null) =>
+        Convert.ToBase64String(_key.SignData(
+            UpdateSignature.BuildPayload(
+                version,
+                architecture ?? AppUpdateService.CurrentInstallerArchitectureSuffix,
+                sha256),
+            HashAlgorithmName.SHA256));
+
+    private AppUpdateManifest SignedManifest(string version, byte[] payload)
+    {
+        string sha256 = Convert.ToHexString(SHA256.HashData(payload));
+        return new AppUpdateManifest
+        {
+            Version = version,
+            DownloadUrl = "https://github.com/mrfost07/Folio/releases/download/" +
+                $"v{version}/Folio_Setup_{version}_{AppUpdateService.CurrentInstallerArchitectureSuffix}.exe",
+            Sha256 = sha256,
+            Size = payload.Length,
+            Signature = Sign(version, sha256)
+        };
+    }
 
     [Fact]
     public void InstallerAssetSelection_UsesTheCurrentProcessArchitecture()
@@ -130,6 +156,7 @@ public sealed class AppUpdateServiceTests : IDisposable
     [Fact]
     public async Task CheckForUpdatesAsync_ReadsManifestAndDetectsUpdate()
     {
+        string signature = Sign("1.2.2", Sha256A);
         using var httpClient = CreateHttpClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(
@@ -139,19 +166,24 @@ public sealed class AppUpdateServiceTests : IDisposable
                   "version": "1.2.2",
                   "downloadUrl": "https://github.com/mrfost07/Folio/releases/download/v1.2.2/Folio_Setup_1.2.2_x64.exe",
                   "manualDownloadUrl": "https://pan.quark.cn/s/version-specific",
-                  "sha256": "abc",
+                  "sha256": "SHA",
+                  "signature": "SIGNATURE",
                   "SiZe": "1234",
                   "summary": {
                     "zh-CN": "修复多屏定位"
                   },
                   "futureManifestField": { "ignored": true }
                 }
-                """,
+                """.Replace("SHA", Sha256A).Replace("SIGNATURE", signature),
                 Encoding.UTF8,
                 "application/json")
         });
 
-        var service = new AppUpdateService(httpClient, "https://deskbox.fun/update/stable.json", _tempRoot);
+        var service = new AppUpdateService(
+            httpClient,
+            "https://deskbox.fun/update/stable.json",
+            _tempRoot,
+            updatePublicKey: PublicKey);
 
         var result = await service.CheckForUpdatesAsync("1.2.1");
 
@@ -175,6 +207,14 @@ public sealed class AppUpdateServiceTests : IDisposable
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             }
 
+            if (url.EndsWith(".sig", StringComparison.OrdinalIgnoreCase))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(Sign("1.2.4", Sha256A) + "\n")
+                };
+            }
+
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
@@ -184,6 +224,11 @@ public sealed class AppUpdateServiceTests : IDisposable
                       "html_url": "https://github.com/mrfost07/Folio/releases/tag/v1.2.4",
                       "body": "## Highlights\n- Improved update flow",
                       "assets": [
+                        {
+                          "name": "Folio_Setup_1.2.4_x64.exe.sig",
+                          "browser_download_url": "https://github.com/mrfost07/Folio/releases/download/v1.2.4/Folio_Setup_1.2.4_x64.exe.sig",
+                          "size": 88
+                        },
                         {
                           "name": "Folio_Setup_1.2.4_x64.exe",
                           "browser_download_url": "https://github.com/mrfost07/Folio/releases/download/v1.2.4/Folio_Setup_1.2.4_x64.exe",
@@ -202,7 +247,8 @@ public sealed class AppUpdateServiceTests : IDisposable
             httpClient,
             "https://deskbox.fun/update/stable.json",
             _tempRoot,
-            AppUpdateService.DefaultGitHubLatestReleaseApiUrl);
+            AppUpdateService.DefaultGitHubLatestReleaseApiUrl,
+            PublicKey);
 
         var result = await service.CheckForUpdatesAsync("1.2.3");
 
@@ -227,6 +273,14 @@ public sealed class AppUpdateServiceTests : IDisposable
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             }
 
+            if (url.EndsWith(".sig", StringComparison.OrdinalIgnoreCase))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(Sign("1.2.4", Sha256A) + "\n")
+                };
+            }
+
             if (url.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
@@ -246,6 +300,11 @@ public sealed class AppUpdateServiceTests : IDisposable
                       "tag_name": "v1.2.4",
                       "html_url": "https://github.com/mrfost07/Folio/releases/tag/v1.2.4",
                       "assets": [
+                        {
+                          "name": "Folio_Setup_1.2.4_x64.exe.sig",
+                          "browser_download_url": "https://github.com/mrfost07/Folio/releases/download/v1.2.4/Folio_Setup_1.2.4_x64.exe.sig",
+                          "size": 88
+                        },
                         {
                           "name": "Folio_Setup_1.2.4_x64.exe",
                           "browser_download_url": "https://github.com/mrfost07/Folio/releases/download/v1.2.4/Folio_Setup_1.2.4_x64.exe",
@@ -268,7 +327,8 @@ public sealed class AppUpdateServiceTests : IDisposable
             httpClient,
             "https://deskbox.fun/update/stable.json",
             _tempRoot,
-            AppUpdateService.DefaultGitHubLatestReleaseApiUrl);
+            AppUpdateService.DefaultGitHubLatestReleaseApiUrl,
+            PublicKey);
 
         var result = await service.CheckForUpdatesAsync("1.2.3");
 
@@ -300,25 +360,168 @@ public sealed class AppUpdateServiceTests : IDisposable
     public async Task DownloadUpdateAsync_VerifiesSha256AndWritesInstaller()
     {
         byte[] payload = Encoding.UTF8.GetBytes("folio-installer");
-        string sha256 = Convert.ToHexString(SHA256.HashData(payload));
         using var httpClient = CreateHttpClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new ByteArrayContent(payload)
         });
-        var service = new AppUpdateService(httpClient, updateRootPath: _tempRoot);
+        var service = new AppUpdateService(httpClient, updateRootPath: _tempRoot, updatePublicKey: PublicKey);
 
-        var result = await service.DownloadUpdateAsync(new AppUpdateManifest
-        {
-            Version = "1.2.2",
-            DownloadUrl = "https://deskbox.fun/Folio_Setup_1.2.2_x64.exe",
-            Sha256 = sha256,
-            Size = payload.Length
-        });
+        var result = await service.DownloadUpdateAsync(SignedManifest("1.2.2", payload));
 
         Assert.True(result.Success, $"{result.FailureKind}: {result.ErrorMessage}");
         Assert.True(File.Exists(result.FilePath));
         Assert.Equal(payload, await File.ReadAllBytesAsync(result.FilePath!));
     }
+
+    [Fact]
+    public async Task DownloadUpdateAsync_RejectsAnotherFileThanTheSignedOne()
+    {
+        using var httpClient = CreateHttpClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(Encoding.UTF8.GetBytes("replaced"))
+        });
+        var service = new AppUpdateService(httpClient, updateRootPath: _tempRoot, updatePublicKey: PublicKey);
+
+        var result = await service.DownloadUpdateAsync(
+            SignedManifest("1.2.2", Encoding.UTF8.GetBytes("folio-installer")));
+
+        Assert.Equal(AppUpdateDownloadFailureKind.HashMismatch, result.FailureKind);
+        Assert.Null(service.LastDownloadedInstallerPath);
+    }
+
+    [Fact]
+    public async Task DownloadUpdateAsync_UsesAnInstallerThatIsAlreadyHere()
+    {
+        byte[] payload = Encoding.UTF8.GetBytes("folio-installer");
+        int requests = 0;
+        AppUpdateService StartFolio() => new(
+            CreateHttpClient(_ =>
+            {
+                requests++;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
+            }),
+            updateRootPath: _tempRoot,
+            updatePublicKey: PublicKey);
+        AppUpdateManifest manifest = SignedManifest("999.0.0", payload);
+        await StartFolio().DownloadUpdateAsync(manifest);
+
+        // A restart: the sweep keeps the waiting version and nothing is
+        // downloaded again.
+        AppUpdateService restarted = StartFolio();
+        restarted.PruneStaleInstallerDirectories();
+        var result = await restarted.DownloadUpdateAsync(manifest);
+
+        Assert.True(result.Success);
+        Assert.Equal(1, requests);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("another key")]
+    [InlineData("another version")]
+    [InlineData("another architecture")]
+    [InlineData("another file")]
+    [InlineData("not base64")]
+    public async Task ReleasesWithoutAValidSignature_AreNeitherOfferedNorDownloaded(string problem)
+    {
+        byte[] payload = Encoding.UTF8.GetBytes("folio-installer");
+        AppUpdateManifest manifest = SignedManifest("1.2.2", payload);
+        using ECDsa otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        manifest.Signature = problem switch
+        {
+            "missing" => string.Empty,
+            "another key" => Convert.ToBase64String(otherKey.SignData(
+                UpdateSignature.BuildPayload(
+                    "1.2.2", AppUpdateService.CurrentInstallerArchitectureSuffix, manifest.Sha256),
+                HashAlgorithmName.SHA256)),
+            "another version" => Sign("1.2.1", manifest.Sha256),
+            "another architecture" => Sign("1.2.2", manifest.Sha256, "arm"),
+            "another file" => Sign("1.2.2", Sha256A),
+            _ => "not a signature"
+        };
+        using var httpClient = CreateHttpClient(request =>
+            request.RequestUri!.AbsolutePath.EndsWith("stable.json", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(manifest))
+                }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        var service = new AppUpdateService(
+            httpClient,
+            "https://deskbox.fun/update/stable.json",
+            _tempRoot,
+            updatePublicKey: PublicKey);
+
+        Assert.Equal(
+            AppUpdateCheckStatus.InvalidManifest,
+            (await service.CheckForUpdatesAsync("1.2.1")).Status);
+        Assert.Equal(
+            AppUpdateDownloadFailureKind.InvalidManifest,
+            (await service.DownloadUpdateAsync(manifest)).FailureKind);
+        Assert.Equal(
+            AppUpdateCheckStatus.UpToDate,
+            (await service.CheckForUpdatesAsync("1.2.2")).Status);
+    }
+
+    [Fact]
+    public async Task Install_RefusesAnInstallerThatChangedAfterItsDownload()
+    {
+        byte[] payload = Encoding.UTF8.GetBytes("folio-installer");
+        using var httpClient = CreateHttpClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(payload)
+        });
+        var service = new AppUpdateService(httpClient, updateRootPath: _tempRoot, updatePublicKey: PublicKey);
+        var download = await service.DownloadUpdateAsync(SignedManifest("1.2.2", payload));
+        await File.AppendAllTextAsync(download.FilePath!, "changed");
+
+        var result = service.StartInstallerHelper(download.FilePath!);
+
+        Assert.False(result.Success);
+        Assert.Contains("has changed", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Null(service.LastDownloadedInstallerPath);
+    }
+
+    [Fact]
+    public async Task UnattendedInstalls_OfOneVersionStopAfterThreeTries()
+    {
+        byte[] payload = Encoding.UTF8.GetBytes("folio-installer");
+        using var httpClient = CreateHttpClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(payload)
+        });
+        var service = new AppUpdateService(httpClient, updateRootPath: _tempRoot, updatePublicKey: PublicKey);
+        Assert.False(service.HasInstallAttemptsLeft());
+        var download = await service.DownloadUpdateAsync(SignedManifest("1.2.2", payload));
+        string attempts = Path.Combine(_tempRoot, "install-attempts.txt");
+
+        await File.WriteAllTextAsync(attempts, "1.2.1 3");
+        Assert.True(service.HasInstallAttemptsLeft());
+        await File.WriteAllTextAsync(attempts, "1.2.2 2");
+        Assert.True(service.HasInstallAttemptsLeft());
+
+        // The changed file stops the third try before anything starts.
+        await File.AppendAllTextAsync(download.FilePath!, "changed");
+        Assert.False(service.StartUnattendedInstall(null).Success);
+        Assert.Equal("1.2.2 3", await File.ReadAllTextAsync(attempts));
+
+        await service.DownloadUpdateAsync(SignedManifest("1.2.2", payload));
+        Assert.False(service.HasInstallAttemptsLeft());
+    }
+
+    [Fact]
+    public void DevelopmentBuilds_NeverInstallUpdatesByThemselves() =>
+        Assert.False(AppUpdateService.IsInstalledForCurrentUserOnly(AppContext.BaseDirectory));
+
+    /// <summary>
+    /// Every installed copy and the release script agree on this text. A
+    /// change here would lock installed copies out of updates.
+    /// </summary>
+    [Fact]
+    public void SignedText_KeepsItsPublishedFormat() =>
+        Assert.Equal(
+            "folio-update-v1\n1.6.0\nx64\nABCD",
+            Encoding.UTF8.GetString(UpdateSignature.BuildPayload("1.6.0", "x64", "abcd")));
 
     [Fact]
     public async Task DownloadUpdateAsync_RejectsInstallerForAnotherArchitecture()
@@ -353,16 +556,13 @@ public sealed class AppUpdateServiceTests : IDisposable
         {
             Content = new ByteArrayContent([1, 2, 3])
         });
-        var service = new AppUpdateService(httpClient, updateRootPath: _tempRoot);
+        var service = new AppUpdateService(httpClient, updateRootPath: _tempRoot, updatePublicKey: PublicKey);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        var result = await service.DownloadUpdateAsync(new AppUpdateManifest
-        {
-            Version = "1.2.2",
-            DownloadUrl = $"https://deskbox.fun/Folio_Setup_1.2.2_{AppUpdateService.CurrentInstallerArchitectureSuffix}.exe",
-            Sha256 = "00"
-        }, cancellationToken: cancellation.Token);
+        var result = await service.DownloadUpdateAsync(
+            SignedManifest("1.2.2", [1, 2, 3]),
+            cancellationToken: cancellation.Token);
 
         Assert.False(result.Success);
         Assert.Equal(AppUpdateDownloadFailureKind.Cancelled, result.FailureKind);
@@ -454,6 +654,7 @@ public sealed class AppUpdateServiceTests : IDisposable
 
     public void Dispose()
     {
+        _key.Dispose();
         if (Directory.Exists(_tempRoot))
         {
             Directory.Delete(_tempRoot, recursive: true);
