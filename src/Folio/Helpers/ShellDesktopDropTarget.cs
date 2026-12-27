@@ -23,7 +23,10 @@ internal static partial class ShellDesktopDropTarget
             return false;
         }
 
-        return IsDesktopWindow(Win32Helper.WindowFromPoint(cursor));
+        IntPtr window = Win32Helper.WindowFromPoint(cursor);
+        // Folio's widgets can be children of the desktop window.
+        Win32Helper.GetWindowThreadProcessId(window, out uint processId);
+        return processId != (uint)Environment.ProcessId && IsDesktopWindow(window);
     }
 
     internal static bool IsDesktopClassChain(

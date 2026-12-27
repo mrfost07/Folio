@@ -241,9 +241,9 @@ public partial class WidgetViewModel
                 OnPropertyChanged(nameof(SortModeLabel));
             }
 
-            foreach (string destinationPath in materialized.Select(
-                         result => result.DestinationPath))
+            foreach (FileService.FileTransferResult result in materialized)
             {
+                string destinationPath = result.DestinationPath;
                 if (!File.Exists(destinationPath) &&
                     !Directory.Exists(destinationPath))
                 {
@@ -253,7 +253,9 @@ public partial class WidgetViewModel
                 RecordFileAddedAt(destinationPath, DateTimeOffset.Now);
                 bool inserted = await UpsertFolderItemAsync(
                     destinationPath,
-                    nextManualIndex >= 0 ? nextManualIndex : null);
+                    nextManualIndex >= 0 ? nextManualIndex : null,
+                    // Shown in place: same file, so its icon is still right.
+                    keepIconCache: destinationPath == result.SourcePath);
                 if (inserted && nextManualIndex >= 0)
                 {
                     nextManualIndex++;
@@ -359,6 +361,7 @@ public partial class WidgetViewModel
         if (result == FileService.OpenItemResult.ShortcutDeleted)
         {
             RemoveItemByPath(item.Path);
+            ReleaseLinks([item.Path]);
         }
 
         return result;
@@ -381,6 +384,7 @@ public partial class WidgetViewModel
         if (result == FileService.OpenItemResult.ShortcutDeleted)
         {
             RemoveItemByPath(itemPath);
+            ReleaseLinks([itemPath]);
         }
 
         return result;
@@ -622,6 +626,7 @@ public partial class WidgetViewModel
                 RemoveItemByPath(path);
             }
 
+            ReleaseLinks(normalizedPaths);
             RemoveStackMemberOverridePaths(normalizedPaths);
         }
 
@@ -703,9 +708,13 @@ public partial class WidgetViewModel
                 loadFolderItemCount: false,
                 loadShortcutTarget: false);
             ApplyRuntimeItemData(item, refreshedItem);
-            UpdateStackMemberOverridePath(
-                sourcePath,
-                destinationPath);
+            if (!FollowLinkedRename(sourcePath, destinationPath))
+            {
+                UpdateStackMemberOverridePath(
+                    sourcePath,
+                    destinationPath);
+            }
+
             StartItemHydration();
 
             int originalIndex = Items.IndexOf(item);
@@ -811,6 +820,7 @@ public partial class WidgetViewModel
             }
 
             NormalizeSortOrder();
+            ReleaseLinks(successfulPaths);
             RemoveStackMemberOverridePaths(
                 targets
                     .Where(item => successfulPaths.Contains(Path.GetFullPath(item.Path)))
@@ -857,6 +867,7 @@ public partial class WidgetViewModel
         }
 
         NormalizeSortOrder();
+        ReleaseLinks(successfulPaths);
         RemoveStackMemberOverridePaths(
             targets
                 .Where(item => successfulPaths.Contains(Path.GetFullPath(item.Path)))
@@ -927,6 +938,7 @@ public partial class WidgetViewModel
             }
 
             NormalizeSortOrder();
+            ReleaseLinks(deletedPaths);
             RemoveStackMemberOverridePaths(
                 targets.Where(deletedPaths.Contains));
         }

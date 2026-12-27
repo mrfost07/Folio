@@ -88,9 +88,9 @@ public sealed class FileWidgetSettingsSlice
 
     /// <summary>
     /// How files should be handled when dropped into a managed storage widget.
-    /// Valid values: <c>"Move"</c>, <c>"Copy"</c>, <c>"FollowWindows"</c>.
+    /// Valid values: <c>"Link"</c>, <c>"Move"</c>, <c>"Copy"</c>, <c>"FollowWindows"</c>.
     /// </summary>
-    public string ManagedDropAction { get; set; } = Folio.Contracts.ManagedDropActions.Shortcut;
+    public string ManagedDropAction { get; set; } = Folio.Contracts.ManagedDropActions.Link;
 
     /// <summary>
     /// The preferred drop effect advertised to external targets when files are

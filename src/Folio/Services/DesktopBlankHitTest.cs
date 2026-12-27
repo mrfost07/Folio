@@ -65,9 +65,12 @@ internal static partial class DesktopBlankHitTest
             current = Win32Helper.GetParent(current);
         }
 
+        // With the desktop icons turned off the list is hidden but still answers
+        // hit tests with the icons nobody can see.
         return listView != IntPtr.Zero &&
                IsShellDesktopListView(listView) &&
-               IsBlankListViewPoint(listView, screenPoint);
+               (!Win32Helper.IsWindowVisible(listView) ||
+                IsBlankListViewPoint(listView, screenPoint));
     }
 
     /// <summary>

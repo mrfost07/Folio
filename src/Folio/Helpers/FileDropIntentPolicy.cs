@@ -6,6 +6,8 @@ internal enum FileDropIntent
     Copy,
     Move,
     Shortcut,
+    /// <summary>Show the original file where it is; nothing is written to disk.</summary>
+    Link,
     Reference,
     Reorder,
     Organize
@@ -29,12 +31,12 @@ internal static class FileDropIntentPolicy
         bool followWindows = false,
         bool sameVolume = true,
         bool canLink = true,
-        bool defaultShortcut = false)
+        bool defaultLink = false)
     {
         if (!forceCopy && !controlDown && !shiftDown && !altDown &&
-            defaultShortcut && canLink)
+            defaultLink)
         {
-            return FileDropIntent.Shortcut;
+            return FileDropIntent.Link;
         }
 
         if (!hasMappedFolder)

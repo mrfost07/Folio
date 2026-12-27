@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+#### New features
+
+- **Items stay where they are.** Dropping a file, folder, or app into a widget now shows the item itself instead of creating a shortcut. Its path does not change, it stays visible on the desktop, and moving it to another widget leaves nothing behind in the first one. Ctrl copies, Shift moves, and Alt creates a shortcut. **Delete** on such an item removes it from the widget only.
+- **Shortcuts from earlier versions are replaced once.** At the first start, hidden desktop originals become visible again, take the place of the shortcuts Folio had created, and those shortcuts go to the Recycle Bin. Shortcuts you edited, and ones whose original is gone, are left alone. The **Hide originals** tray command is gone.
+- **Hide desktop icons** in the tray menu clears the desktop screen and leaves only the widgets. The files are not marked hidden or moved, and File Explorer still lists them.
+
+#### Fixes
+
+- Folio no longer keeps running without its tray icon and hotkeys after Windows asks it to close.
+- Choosing **Copy** in the right-button drop menu copies even when drops are set to follow Windows.
+- Renaming a widget, changing the storage folder, or restoring a backup keeps the order and stacks of its items.
+- A program that saves a file no longer makes its icon flash and lose the selection.
+- Folio uses less memory: icons are kept at the size widgets draw instead of 256 × 256 pixels, and unused memory goes back to Windows once Folio is idle, also while widgets stay on screen and when the pointer was left on one.
+- Large widgets with many stacks sort and refresh faster, and an idle Folio no longer fills its log.
+- The search bar is centered when the search widget is too small to show recent searches.
+
 ## 1.5.9 - 2026-10-23
 
 #### New features

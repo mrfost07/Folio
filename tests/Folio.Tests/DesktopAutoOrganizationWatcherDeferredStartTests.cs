@@ -94,9 +94,18 @@ public sealed class DesktopAutoOrganizationWatcherDeferredStartTests : IDisposab
 
     public void Dispose()
     {
-        if (Directory.Exists(_root))
+        // The run still saves its history after the file has moved.
+        for (int attempt = 0; Directory.Exists(_root); attempt++)
         {
-            Directory.Delete(_root, recursive: true);
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+            }
+            catch (Exception ex) when (attempt < 50 && (
+                ex is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 

@@ -12,6 +12,23 @@ public sealed class NonAdminExecutionContractTests
     }
 
     [Fact]
+    public void EveryBuild_UsesTheSegmentHeapWithoutTheComWrapperDebuggerTable()
+    {
+        string manifest = File.ReadAllText(TestPaths.FromRepository("src/Folio/app.manifest"));
+        string project = File.ReadAllText(TestPaths.FromRepository("src/Folio/Folio.csproj"))
+            .ReplaceLineEndings("\n");
+
+        Assert.Contains(
+            "<heapType xmlns=\"http://schemas.microsoft.com/SMI/2020/WindowsSettings\">SegmentHeap</heapType>",
+            manifest,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "  <PropertyGroup>\n    <DebuggerSupport>false</DebuggerSupport>",
+            project,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Installer_OffersBothScopesAndLaunchesTheAppAsOriginalUser()
     {
         string installer = File.ReadAllText(TestPaths.FromRepository("installer/Folio.iss"));

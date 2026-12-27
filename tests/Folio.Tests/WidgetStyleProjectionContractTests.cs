@@ -92,6 +92,7 @@ public sealed class WidgetStyleProjectionContractTests
         // file bindings + item payloads
         "mappedFolderPath", "followsDefaultStoragePath", "managedFolderName",
         "items", "fileAddedAtByPath", "fileAddedAtTrackingInitialized",
+        "linkedItemPaths", "linkedItemsMissingSince",
         // visibility + lock state
         "isVisible", "isDisabled", "isPositionLocked", "isSizeLocked",
         // compact/collapse state + per-widget density — layout, not style

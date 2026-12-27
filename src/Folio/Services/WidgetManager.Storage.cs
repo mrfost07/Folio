@@ -113,7 +113,7 @@ public sealed partial class WidgetManager
     public async Task MoveOrphanManagedStorageFolderContentsToDesktopAsync(string folderPath)
     {
         string normalizedPath = ValidateOrphanManagedStorageFolderPath(folderPath);
-        await MoveManagedFolderContentsToDesktopAsync(normalizedPath);
+        await MoveManagedFolderContentsToDesktopAsync(normalizedPath, widgetId: string.Empty);
     }
 
     public async Task DeleteOrphanManagedStorageFolderAsync(
@@ -125,10 +125,7 @@ public sealed partial class WidgetManager
             FileService.IsNetworkVolumePath(normalizedPath)
                 ? ownerWindowHandle
                 : IntPtr.Zero;
-        if (!await _fileService.DeleteEntryAsync(
-                normalizedPath,
-                recycle: _recycleManagedFolderDeletes,
-                ownerHandle))
+        if (!await DeleteManagedFolderAsync(normalizedPath, widgetId: string.Empty, ownerHandle))
         {
             // The settings page reports "deleted" on success; a silent no-op
             // would promise a deletion that never happened.
@@ -349,14 +346,24 @@ public sealed partial class WidgetManager
             await Task.Run(() => MoveManagedFolderWithRetry(currentFolderPath, destinationFolderPath));
         }
 
-        WidgetFileStackSettings.RebaseManagedFolderPaths(
-            config,
-            currentFolderPath,
-            destinationFolderPath);
-        config.ManagedFolderName = desiredFolderName;
-        config.MappedFolderPath = destinationFolderPath;
+        // Other widgets can show files from this folder, so their paths follow too.
+        IReadOnlyList<WidgetConfig> affected = [];
+        _settingsService.MutateGraphUnderLock(() =>
+        {
+            affected = WidgetLinkedItems.RebaseFolder(
+                _settingsService.Settings.Widgets,
+                currentFolderPath,
+                destinationFolderPath);
+            config.ManagedFolderName = desiredFolderName;
+            config.MappedFolderPath = destinationFolderPath;
+        });
 
         await RefreshFileWidgetAsync(config.Id);
+        foreach (WidgetConfig other in affected.Where(other => other.Id != config.Id))
+        {
+            _settingsService.UpdateWidget(other, notifySubscribers: false);
+            await RefreshFileWidgetAsync(other.Id);
+        }
     }
 
     /// <summary>
@@ -559,7 +566,7 @@ public sealed partial class WidgetManager
 
         if (removalAction == WidgetRemovalAction.MoveManagedFolderContentsToDesktop)
         {
-            await MoveManagedFolderContentsToDesktopAsync(folderPath);
+            await MoveManagedFolderContentsToDesktopAsync(folderPath, config.Id);
             return;
         }
 
@@ -571,10 +578,7 @@ public sealed partial class WidgetManager
             IntPtr ownerHandle = FileService.IsNetworkVolumePath(folderPath)
                 ? ownerWindowHandle
                 : IntPtr.Zero;
-            if (!await _fileService.DeleteEntryAsync(
-                    folderPath,
-                    recycle: _recycleManagedFolderDeletes,
-                    ownerHandle))
+            if (!await DeleteManagedFolderAsync(folderPath, config.Id, ownerHandle))
             {
                 // A silent "keep the folder, remove the widget anyway" strands
                 // the user's files in an orphaned directory with no feedback.
@@ -585,7 +589,53 @@ public sealed partial class WidgetManager
         }
     }
 
-    private async Task MoveManagedFolderContentsToDesktopAsync(string folderPath)
+    /// <summary>
+    /// Entries of a widget's folder that another widget shows. They keep their
+    /// place when the folder is cleaned up, or that widget would lose them.
+    /// </summary>
+    private HashSet<string> GetEntriesShownElsewhere(string folderPath, string widgetId)
+    {
+        string prefix = Path.TrimEndingDirectorySeparator(folderPath) + Path.DirectorySeparatorChar;
+        return _settingsService.Settings.Widgets
+            .Where(widget => !string.Equals(widget.Id, widgetId, StringComparison.Ordinal) &&
+                !IsDeleted(widget.Id))
+            .SelectMany(WidgetLinkedItems.Get)
+            .Where(path => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(path => prefix + path[prefix.Length..].Split(Path.DirectorySeparatorChar)[0])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task<bool> DeleteManagedFolderAsync(
+        string folderPath,
+        string widgetId,
+        IntPtr ownerHandle)
+    {
+        HashSet<string> kept = GetEntriesShownElsewhere(folderPath, widgetId);
+        if (kept.Count == 0)
+        {
+            return await _fileService.DeleteEntryAsync(
+                folderPath,
+                recycle: _recycleManagedFolderDeletes,
+                ownerHandle);
+        }
+
+        foreach (string entry in Directory.EnumerateFileSystemEntries(folderPath).ToArray())
+        {
+            if (!kept.Contains(entry) &&
+                !await _fileService.DeleteEntryAsync(
+                    entry,
+                    recycle: _recycleManagedFolderDeletes,
+                    ownerHandle))
+            {
+                return false;
+            }
+        }
+
+        App.Log($"[WidgetManager] Kept {kept.Count} item(s) other widgets show folder='{folderPath}'");
+        return true;
+    }
+
+    private async Task MoveManagedFolderContentsToDesktopAsync(string folderPath, string widgetId)
     {
         if (!Directory.Exists(folderPath))
         {
@@ -594,7 +644,9 @@ public sealed partial class WidgetManager
 
         string desktopPath = _desktopPathProvider();
         var reservedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> kept = GetEntriesShownElsewhere(folderPath, widgetId);
         var plans = Directory.EnumerateFileSystemEntries(folderPath)
+            .Where(path => !kept.Contains(path))
             .Select(path => new FileService.FileTransferPlan(
                 path,
                 FileService.GetAvailablePath(Path.Combine(desktopPath, Path.GetFileName(path)), reservedPaths)))
@@ -606,9 +658,10 @@ public sealed partial class WidgetManager
         }
 
         if (!Directory.Exists(folderPath) ||
-            !Directory.EnumerateFileSystemEntries(folderPath).Any())
+            !Directory.EnumerateFileSystemEntries(folderPath).Any(path => !kept.Contains(path)))
         {
-            if (Directory.Exists(folderPath))
+            if (Directory.Exists(folderPath) &&
+                !Directory.EnumerateFileSystemEntries(folderPath).Any())
             {
                 Directory.Delete(folderPath, recursive: false);
             }

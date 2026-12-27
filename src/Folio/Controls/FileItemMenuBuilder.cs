@@ -49,7 +49,9 @@ public sealed record FileItemMenuActions(
     Func<IReadOnlyList<WidgetItem>, bool>? CanCompressSelection = null,
     Func<IReadOnlyList<WidgetItem>, ArchiveCompressionFormat, Task>? CompressSelectionAsync = null,
     Func<WidgetItem, Task>? CreateItemShortcutAsync = null,
-    Func<Task>? EmptyRecycleBinAsync = null);
+    Func<Task>? EmptyRecycleBinAsync = null,
+    Func<bool>? CanRemoveFromWidget = null,
+    Action<IReadOnlyList<WidgetItem>>? RemoveFromWidget = null);
 
 /// <summary>
 /// Builds the item context menus as a single-column MenuFlyout — one popup
@@ -295,11 +297,29 @@ public static class FileItemMenuBuilder
         MenuFlyout flyout,
         FileItemMenuActions actions)
     {
+        // A tile that shows a file from elsewhere comes off with Delete; the
+        // file itself is recycled only from the row below it.
+        bool removable = actions.CanRemoveFromWidget?.Invoke() == true &&
+            actions.RemoveFromWidget is not null;
+        if (removable)
+        {
+            flyout.Items.Add(CreateRow(
+                actions,
+                "Widget.RemoveFromWidget",
+                "\uE711",
+                "Delete",
+                () =>
+                {
+                    actions.RemoveFromWidget!(actions.GetSelectedItems());
+                    return Task.CompletedTask;
+                }));
+        }
+
         flyout.Items.Add(CreateRow(
             actions,
             "Widget.MoveToRecycleBin",
             "\uE74D",
-            "Delete",
+            removable ? null : "Delete",
             async () => await actions.DeleteItemsAsync(
                 actions.GetSelectedItems())));
     }

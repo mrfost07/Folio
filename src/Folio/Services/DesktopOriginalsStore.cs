@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace Folio.Services;
 
+// The record older versions kept while they hid grouped desktop items. It is
+// only read by DesktopOriginalsUpgrade.
 internal sealed record DesktopGroupingPreferences(bool ShowHidden, bool AutoArrange);
 
 internal sealed record GroupedDesktopOriginal(

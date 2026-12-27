@@ -141,6 +141,11 @@ public partial class WidgetViewModel
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        bool isMappedRoot = IsMappedRootPath(folderPath);
+        IReadOnlyList<WidgetItem> linkedItems = isMappedRoot
+            ? await LoadLinkedItemsAsync(cancellationToken)
+            : [];
+        cancellationToken.ThrowIfCancellationRequested();
         if (_itemMutationBatchDepth > 0)
         {
             // Commit-point race guard. This reload may have started before an
@@ -161,7 +166,12 @@ public partial class WidgetViewModel
         }
 
         long afterEnumerateMs = loadStopwatch.ElapsedMilliseconds;
-        ApplyPersistedAddedTimes(items);
+        if (isMappedRoot)
+        {
+            items = ComposeRootItems(items, linkedItems);
+        }
+
+        ApplyPersistedAddedTimes(items, isMappedRoot);
         cancellationToken.ThrowIfCancellationRequested();
         beforeItemsReplaced?.Invoke();
         long afterAddedMs = loadStopwatch.ElapsedMilliseconds;

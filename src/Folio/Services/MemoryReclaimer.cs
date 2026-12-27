@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using Folio.Platform;
 
 namespace Folio.Services;
 
@@ -96,11 +97,14 @@ internal static class MemoryReclaimer
 
             // A second pass reclaims objects that became unreachable when their
             // finalizers released the native references.
+            // It also hands the freed regions back to Windows instead of keeping
+            // them for allocations an idle app is not going to make.
             GC.Collect(
                 GC.MaxGeneration,
-                GCCollectionMode.Forced,
+                GCCollectionMode.Aggressive,
                 blocking: true,
-                compacting: false);
+                compacting: true);
+            Win32Helper.ReleaseUnusedNativeHeapMemory();
 
             Volatile.Write(
                 ref s_lastCompletedTimestamp,

@@ -198,6 +198,7 @@ public partial class App : Application
     private SearchPopupWindow? _searchPopupWindow;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _visibleIdleMemoryMaintenanceTimer;
     private int _visibleIdleMemoryMaintenanceRunning;
+    private long _privateBytesAfterVisibleIdleReclaim;
     private readonly VisibleIdleMemoryTracker _visibleIdleMemoryTracker = new(
         TimeSpan.FromSeconds(
             PerformanceSettingsPolicy.DefaultVisibleIdleCacheCleanupDelaySeconds),
@@ -1541,6 +1542,7 @@ public partial class App : Application
             bool managedStorageRootUnavailable = false;
             RunOptionalStartupStep("storage-folder-entries", () =>
                 managedStorageRootUnavailable = !widgetManager.SyncStorageFolderEntries());
+            await RunOptionalStartupStepAsync("desktop-originals-upgrade", UpgradeDesktopOriginalsAsync);
             Task<bool>? startupDesktopLayerReadinessTask = null;
             if (IsStartupMode)
             {
@@ -1585,7 +1587,6 @@ public partial class App : Application
             // settings host tries to connect (batch 3c).
             RunOptionalStartupStep("settings-ipc-server", StartSettingsIpcServer);
             RunOptionalStartupStep("desktop-grouping-gesture", StartDesktopGroupingGesture);
-            await RunOptionalStartupStepAsync("desktop-grouped-originals", LoadDesktopOriginalsAsync);
 
             RunOptionalStartupStep("todo-reminders", () => RefreshTodoReminderService());
             RunOptionalStartupStep("native-notifications", StartNativeNotificationService);
@@ -2315,6 +2316,8 @@ public partial class App : Application
                     OnLifecycleRecoveryRequested,
                     FlushSettingsForEndSession,
                     OnLifecycleGateEvent);
+                // Come back after an update of a shared component closed Folio.
+                Win32Helper.TryRegisterApplicationRestart(StartupLaunchPolicy.StartupArgument);
             }
         }
         catch (Exception ex)
@@ -5348,6 +5351,21 @@ public partial class App : Application
                 }
             }
 
+            if (MemoryCleanupPolicy.ShouldReclaimVisibleIdleMemory(
+                    CaptureMemoryCleanupActivity(),
+                    process.PrivateMemorySize64,
+                    _privateBytesAfterVisibleIdleReclaim))
+            {
+                SafeFireAndForget(
+                    RunVisibleIdleReclaimAsync,
+                    "visible-idle-reclaim");
+            }
+
+            if (!visibleIdleTrimmed && !cacheRelease.ReleasedAnything)
+            {
+                return;
+            }
+
             Log(
                 $"[Memory] Visible idle maintenance completed idleSeconds={visibleIdleDelaySeconds} " +
                 $"workingSetTrimmed={visibleIdleTrimmed} " +
@@ -5378,6 +5396,22 @@ public partial class App : Application
                     TimeSpan.FromSeconds(VisibleIdleMemoryCheckIntervalSeconds));
             }
         }
+    }
+
+    private async Task RunVisibleIdleReclaimAsync()
+    {
+        MemoryReclaimResult result = await Task.Run(
+            () => MemoryReclaimer.TryCollect("visible-idle"));
+        if (!result.Executed)
+        {
+            return;
+        }
+
+        _privateBytesAfterVisibleIdleReclaim = result.PrivateAfterBytes;
+        Log(
+            $"[Memory] Visible idle reclaim completed durationMs={result.DurationMilliseconds} " +
+            $"privateBeforeMB={result.PrivateBeforeBytes / (1024.0 * 1024):F1} " +
+            $"privateAfterMB={result.PrivateAfterBytes / (1024.0 * 1024):F1}");
     }
 
     private void StopVisibleIdleMemoryMaintenance()
@@ -5433,7 +5467,11 @@ public partial class App : Application
             IsSearchPopupVisible: _searchPopupWindow?.IsPopupVisible == true,
             IsFolioForeground: isFolioForeground,
             IsPointerOverFolio: isPointerOverFolio,
-            IsDesktopOrganizationOpen: _desktopOrganizationWindow is not null);
+            IsDesktopOrganizationOpen: _desktopOrganizationWindow is not null,
+            IsUserAway: Win32Helper.TryGetLastInputTickCount(out uint lastInputTick) &&
+                MemoryCleanupPolicy.IsUserAway(
+                    unchecked((uint)Environment.TickCount),
+                    lastInputTick));
     }
 
     private static void CancelBackgroundMemoryCleanupDelay()
@@ -6757,7 +6795,6 @@ public partial class App : Application
             }),
             ShutdownStep.Sync("desktop-activation", () => { DesktopDoubleClickActivationService?.Dispose(); DesktopDoubleClickActivationService = null; }),
             ShutdownStep.Sync("desktop-grouping-gesture", () => { _desktopGroupingGesture?.Dispose(); _desktopGroupingGesture = null; }),
-            ShutdownStep.Bounded("desktop-grouped-originals", CloseDesktopOriginalsAsync, shutdownGrace),
             ShutdownStep.Bounded("todo-reminders", () =>
                 _featureRuntimes?.DisposeAsync(TodoRemindersFeatureRuntimeId) ?? Task.CompletedTask,
                 shutdownGrace, abortFollowingStepsOnTimeout: true),

@@ -44,6 +44,11 @@
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
       <!-- UTF-8 code page -->
       <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+      <!-- Segment heap (Windows 10 2004+, ignored before that). Opening a
+           widget creates hundreds of thousands of small native blocks; the
+           default heap keeps the gaps they leave committed, while this one
+           hands them back to Windows. -->
+      <heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType>
     </windowsSettings>
   </application>
 

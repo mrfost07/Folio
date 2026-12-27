@@ -4,6 +4,32 @@ namespace Folio.Tests;
 
 public sealed class RuntimeActivityPolicyTests
 {
+    [Theory]
+    [InlineData(200, 0, true)]
+    [InlineData(200, 190, false)]
+    [InlineData(206, 190, true)]
+    [InlineData(150, 190, false)]
+    public void VisibleIdleReclaim_RunsOnceAndAgainOnlyAfterMemoryGrew(
+        int privateMegabytes,
+        int afterLastReclaimMegabytes,
+        bool expected)
+    {
+        const long megabyte = 1024 * 1024;
+        var idle = new MemoryCleanupActivitySnapshot(
+            HasVisibleWidgets: true,
+            IsWidgetInteractionActive: false,
+            IsSettingsOpen: false,
+            IsOnboardingOpen: false,
+            IsSearchPopupVisible: false,
+            IsFolioForeground: false,
+            IsPointerOverFolio: false);
+
+        Assert.Equal(expected, MemoryCleanupPolicy.ShouldReclaimVisibleIdleMemory(
+            idle, privateMegabytes * megabyte, afterLastReclaimMegabytes * megabyte));
+        Assert.False(MemoryCleanupPolicy.ShouldReclaimVisibleIdleMemory(
+            idle with { IsPointerOverFolio = true }, privateMegabytes * megabyte, 0));
+    }
+
     [Fact]
     public void VisibleIdleMemoryTracker_TriggersAfterThirtySecondsAndRespectsCooldown()
     {
@@ -189,6 +215,31 @@ public sealed class RuntimeActivityPolicyTests
             snapshot with { IsFolioForeground = true }));
         Assert.False(MemoryCleanupPolicy.IsVisibleIdleCandidate(
             snapshot with { HasVisibleWidgets = false }));
+
+        MemoryCleanupActivitySnapshot leftOnWidget = snapshot with
+        {
+            IsPointerOverFolio = true,
+            IsFolioForeground = true,
+            IsUserAway = true
+        };
+        Assert.True(MemoryCleanupPolicy.IsVisibleIdleCandidate(leftOnWidget));
+        Assert.False(MemoryCleanupPolicy.IsVisibleIdleCandidate(
+            leftOnWidget with { IsSettingsOpen = true }));
+        Assert.False(MemoryCleanupPolicy.IsVisibleIdleCandidate(
+            leftOnWidget with { IsWidgetInteractionActive = true }));
+    }
+
+    [Theory]
+    [InlineData(100_000u, 40_001u, false)]
+    [InlineData(100_000u, 40_000u, true)]
+    [InlineData(30_000u, 4_294_937_296u, true)]
+    [InlineData(10_000u, 4_294_957_296u, false)]
+    public void MemoryCleanupPolicy_UserIsAwayAfterAMinuteWithoutInput(
+        uint nowTick,
+        uint lastInputTick,
+        bool expected)
+    {
+        Assert.Equal(expected, MemoryCleanupPolicy.IsUserAway(nowTick, lastInputTick));
     }
 
     [Fact]

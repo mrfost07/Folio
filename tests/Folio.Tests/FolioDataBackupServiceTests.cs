@@ -1257,7 +1257,7 @@ public sealed class FolioDataBackupServiceTests : IDisposable
                     .EnumerateDirectories(stagingDirectory)
                     .Select(snapshotRoot => Path.Combine(snapshotRoot, relativePath))
                     .FirstOrDefault(File.Exists);
-                if (stagedFile is not null)
+                if (stagedFile is not null && IsCompletelyStaged(stagedFile))
                 {
                     return stagedFile;
                 }
@@ -1267,6 +1267,20 @@ public sealed class FolioDataBackupServiceTests : IDisposable
         }
 
         throw new TimeoutException($"Timed out waiting for staged file '{relativePath}'.");
+    }
+
+    // The copy exists, empty and locked, before its content is written.
+    private static bool IsCompletelyStaged(string path)
+    {
+        try
+        {
+            using FileStream stream = File.OpenRead(path);
+            return stream.Length > 0;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     public void Dispose()

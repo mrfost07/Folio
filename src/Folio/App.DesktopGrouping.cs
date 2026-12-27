@@ -1,4 +1,5 @@
 using Folio.Core.Persistence;
+using Folio.Platform;
 using Folio.Services;
 
 namespace Folio;
@@ -10,51 +11,22 @@ public partial class App
 
     private readonly bool _isDesktopGroupingLaunch;
     private DesktopGroupingGestureService? _desktopGroupingGesture;
-    internal DesktopOriginalsService? DesktopOriginals { get; private set; }
 
-    private async Task LoadDesktopOriginalsAsync()
+    // Runs before the widgets load, so none of them shows both the original and
+    // the shortcut that used to stand in for it.
+    private async Task UpgradeDesktopOriginalsAsync()
     {
-        var service = new DesktopOriginalsService(SettingsService, UiDispatcherQueue,
-            Path.Combine(FolioDataPathService.Current.DataDirectory, "grouped-desktop-originals.json"));
-        DesktopOriginals = service;
-        await service.LoadAsync();
-        RefreshTrayMenuText();
-    }
-
-    internal async Task ToggleDesktopOriginalsAsync()
-    {
-        if (DesktopOriginals is not { } service)
+        var upgrade = new DesktopOriginalsUpgrade(
+            SettingsService,
+            Path.Combine(FolioDataPathService.Current.DataDirectory, "grouped-desktop-originals.json"),
+            path => FileService.DeleteEntryAsync(path, recycle: true),
+            preferences =>
+                DesktopShellVisibility.TrySetShowsHiddenItems(preferences.ShowHidden) &&
+                DesktopShellFolderView.TrySetAutoArrange(preferences.AutoArrange));
+        if (await upgrade.RunAsync() is { } result)
         {
-            return;
-        }
-
-        try
-        {
-            await service.ToggleAsync();
-            Log($"[DesktopOriginals] Hide grouped originals enabled={service.Enabled}");
-            if (service.Enabled)
-            {
-                await service.AdoptExistingLinksAsync();
-            }
-        }
-        catch (Exception ex)
-        {
-            Log($"[DesktopOriginals] Could not switch desktop hiding: {ex.Message}");
-            _nativeNotificationService?.TryShow(LocalizationService.T("DesktopIcons.HideOriginals"),
-                LocalizationService.T("DesktopIcons.HidingUnavailable"));
-        }
-        finally
-        {
-            RefreshTrayMenuText();
-        }
-    }
-
-    private async Task CloseDesktopOriginalsAsync()
-    {
-        if (DesktopOriginals is { } service)
-        {
-            DesktopOriginals = null;
-            await service.CloseAsync();
+            Log($"[DesktopOriginals] Upgraded to items shown in place: visible={result.Shown} " +
+                $"linked={result.Linked} shortcutsRecycled={result.Recycled} unfinished={result.Unfinished}");
         }
     }
 

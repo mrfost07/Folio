@@ -1700,6 +1700,11 @@ public sealed partial class FileSurfaceContent :
                     brief: observation == ExternalDragObservation.Brief);
             }
 
+            if (!handledAsStackMembership && dropResult != DataPackageOperation.Copy)
+            {
+                RemoveItemsDroppedOnTheirDesktop(movedPaths);
+            }
+
             // A file this drag just placed on the desktop would be swept back
             // into a grid by desktop auto-organization; suppress the plausible
             // destination names so the watcher leaves the arrival alone.
@@ -1739,6 +1744,30 @@ public sealed partial class FileSurfaceContent :
             {
                 CompleteStackPopoverDrag();
             }
+        }
+    }
+
+    /// <summary>
+    /// Dragging a desktop item out of the widget and back onto the desktop ends
+    /// where it already is, so the widget lets go of it.
+    /// </summary>
+    private void RemoveItemsDroppedOnTheirDesktop(IReadOnlyList<string> paths)
+    {
+        // Escape reports the same result as a drop that changed nothing.
+        if (Win32Helper.IsKeyPressed(VirtualKey.Escape) ||
+            !paths.Any(path => WidgetLinkedItems.Contains(ViewModel.Config, path)) ||
+            !ShellDesktopDropTarget.IsPointerOverDesktop())
+        {
+            return;
+        }
+
+        var (userDesktop, publicDesktop) = FileService.GetDesktopPaths();
+        string[] desktopItems = paths
+            .Where(path => WidgetManager.IsDesktopWidgetSource(path, userDesktop, publicDesktop))
+            .ToArray();
+        if (ViewModel.UnlinkPaths(desktopItems).Count > 0)
+        {
+            UpdateEmptyState();
         }
     }
 
@@ -2560,7 +2589,7 @@ public sealed partial class FileSurfaceContent :
 
     private async Task DeleteItemAsync(WidgetItem item)
     {
-        await DeleteItemsAsync([item]);
+        await RemoveOrDeleteItemsAsync([item]);
     }
 
     private void Root_ObserveHandledDragOver(object sender, DragEventArgs e)
@@ -2707,9 +2736,10 @@ public sealed partial class FileSurfaceContent :
                 return;
             }
 
-            if (AreAllSourcesAlreadyInDestinationLexically(
-                    payload.Paths,
-                    ViewModel.CurrentFolderPath))
+            FileDropIntent resolvedIntent = ResolveSurfaceDropIntent(
+                payload.DataView,
+                e.AllowedOperations);
+            if (IsDropAlreadyHere(resolvedIntent, payload.Paths))
             {
                 ResetExternalDropPreview();
                 e.AcceptedOperation = DataPackageOperation.None;
@@ -2726,12 +2756,7 @@ public sealed partial class FileSurfaceContent :
 
             // External shell drags keep their source-provided compact visual.
             // Setting DragUIOverride here replaces it with WinUI's larger card.
-            FileDropIntent resolvedIntent = ResolveSurfaceDropIntent(
-                payload.DataView,
-                e.AllowedOperations);
-            e.AcceptedOperation = ResolveSurfaceDropOperation(
-                payload.DataView,
-                e.AllowedOperations);
+            e.AcceptedOperation = ToDataPackageOperation(resolvedIntent);
             if (payload.IsFolioFileDrag)
             {
                 string targetName = string.IsNullOrWhiteSpace(ViewModel.Name)
@@ -3246,7 +3271,16 @@ public sealed partial class FileSurfaceContent :
                 ShowUnsafeDirectoryDropFeedback();
                 return;
             }
-            if (await AreAllSourcesAlreadyInDestinationResolvedAsync(
+            // Modifier keys can change while the pointer is already over the
+            // surface. Recompute at Drop instead of trusting a cached DragOver
+            // result.
+            FileDropIntent resolvedIntent = ResolveSurfaceDropIntent(
+                e.DataView,
+                e.AllowedOperations,
+                forceCopy: droppedFiles.Any(file => file.ForceManagedCopy),
+                sourcePathsOverride: paths);
+            if (await IsDropAlreadyHereAsync(
+                    resolvedIntent,
                     paths,
                     ViewModel.CurrentFolderPath))
             {
@@ -3256,14 +3290,6 @@ public sealed partial class FileSurfaceContent :
             }
             if (droppedFiles.Count > 0)
             {
-                // Modifier keys can change while the pointer is already over
-                // the surface. Recompute at Drop instead of trusting a cached
-                // DragOver result.
-                FileDropIntent resolvedIntent = ResolveSurfaceDropIntent(
-                    e.DataView,
-                    e.AllowedOperations,
-                    forceCopy: droppedFiles.Any(file => file.ForceManagedCopy),
-                    sourcePathsOverride: droppedFiles.Select(file => file.Path));
                 DataPackageOperation accepted =
                     ToDataPackageOperation(resolvedIntent);
                 if (accepted == DataPackageOperation.None)
@@ -3285,8 +3311,7 @@ public sealed partial class FileSurfaceContent :
                     await ImportDroppedFilesAsync(
                         droppedFiles,
                         moveWhenMapped,
-                        intentOverride: ResolveShortcutIntentOverride(
-                            resolvedIntent),
+                        intentOverride: ResolveIntentOverride(resolvedIntent),
                         preferredManualIndex: preferredRawIndex,
                         activateManualSortOnSuccess: activateManualSortOnSuccess,
                         preferredStackAnchor: preferredStackAnchor);
@@ -3330,17 +3355,11 @@ public sealed partial class FileSurfaceContent :
                     else if (
                         _settingsService.Settings.FileWidget.DragOutResultHintEnabled)
                     {
-                        // The count receipt is the drop-in half of the result
-                        // hint setting: closing it switches the setting off.
-                        ShowFeedback(new(
-                            _localizationService.Format(
-                                moveWhenMapped == true
-                                    ? "Widget.MovedCount"
-                                    : "Widget.PastedCount",
-                                completedCount),
-                            WidgetFeedbackSeverity.Success,
-                            "file-drop",
-                            DismissAction: DisableDragOutResultHintAsync));
+                        ShowImportReceipt(
+                            moveWhenMapped,
+                            ResolveIntentOverride(resolvedIntent),
+                            completedCount,
+                            "file-drop");
                     }
                 }
             }
@@ -4129,18 +4148,6 @@ public sealed partial class FileSurfaceContent :
         }
     }
 
-    private DataPackageOperation ResolveSurfaceDropOperation(
-        DataPackageView dataView,
-        DataPackageOperation allowedOperations,
-        bool forceCopy = false)
-    {
-        return ToDataPackageOperation(
-            ResolveSurfaceDropIntent(
-                dataView,
-                allowedOperations,
-                forceCopy));
-    }
-
     internal static DataPackageOperation ResolveInternalArrangementFeedbackOperation(
         DataPackageOperation allowedOperations,
         DataPackageOperation requestedOperation)
@@ -4328,6 +4335,29 @@ public sealed partial class FileSurfaceContent :
                 .Select(file => file.Path)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            if (intentOverride == FileDropIntent.Link && regularPaths.Length > 0)
+            {
+                IReadOnlyList<string> linked = await ViewModel.LinkPathsAsync(
+                    regularPaths,
+                    nextPreferredManualIndex,
+                    activateManualSortOnSuccess,
+                    preferredStackAnchor);
+                _lastImportSkippedUndisplayableCount +=
+                    ViewModel.LastImportSkippedUndisplayableCount;
+                importedItemCount += linked.Count;
+                if (nextPreferredManualIndex.HasValue)
+                {
+                    nextPreferredManualIndex += linked.Count;
+                }
+
+                // A drive or network share has no parent folder to show it from,
+                // so it still needs a shortcut.
+                regularPaths = regularPaths
+                    .Where(path => !WidgetLinkedItems.TryNormalize(path, out _))
+                    .ToArray();
+                intentOverride = FileDropIntent.Shortcut;
+            }
+
             if (regularPaths.Length > 0)
             {
                 if (intentOverride == FileDropIntent.Shortcut)
@@ -4336,7 +4366,10 @@ public sealed partial class FileSurfaceContent :
                         ViewModel.MappedFolderPath ?? string.Empty;
                     IReadOnlyList<string> created =
                         await CreateShortcutFilesAsync(
-                            droppedFiles.Where(file => !file.ForceManagedCopy)
+                            droppedFiles.Where(file => !file.ForceManagedCopy &&
+                                    regularPaths.Contains(
+                                        file.Path,
+                                        StringComparer.OrdinalIgnoreCase))
                                 .ToArray(),
                             destination,
                             ActiveImportCancellationToken);
@@ -4626,22 +4659,25 @@ public sealed partial class FileSurfaceContent :
         }
 
         bool mapped = !string.IsNullOrWhiteSpace(ViewModel.MappedFolderPath);
-        bool followWindows = string.Equals(
+        string[] sourcePaths = droppedFiles.Select(file => file.Path).ToArray();
+        bool intoSubfolder = !ViewModel.CanShowItemsInPlace ||
+            targetItem is { IsFolder: true } and not WidgetStackItem;
+        bool linkByDefault = !intoSubfolder && ViewModel.LinksByDefault;
+        bool followWindows = ShouldFollowWindows(
             _settingsService.Settings.ManagedDropAction,
-            SettingsService.ManagedDropActionFollowWindows,
-            StringComparison.Ordinal);
+            linkByDefault);
+        if (forcedIntent == FileDropIntent.Link && intoSubfolder)
+        {
+            // Released on a folder: resolve it as Explorer would.
+            forcedIntent = null;
+            followWindows = true;
+        }
+
         string destinationPath = targetItem is { IsFolder: true }
             ? targetItem.Path
             : ViewModel.CurrentFolderPath ??
                 ViewModel.MappedFolderPath ??
                 string.Empty;
-        if (await AreAllSourcesAlreadyInDestinationResolvedAsync(
-                droppedFiles.Select(file => file.Path),
-                destinationPath))
-        {
-            ShowSameDirectoryDropFeedback();
-            return false;
-        }
         if (await Task.Run(() => FileService.IsUnsafeDirectoryTransfer(
                 droppedFiles.Select(file => file.Path),
                 destinationPath)))
@@ -4691,11 +4727,22 @@ public sealed partial class FileSurfaceContent :
                         altDown: Win32Helper.IsKeyPressed(VirtualKey.Menu),
                         followWindows: false,
                         sameVolume: sameVolume,
-                        defaultShortcut: _settingsService.Settings.FileWidget.ManagedDropAction ==
-                            SettingsService.ManagedDropActionShortcut)
+                        defaultLink: linkByDefault)
                 });
+        if (!containsTemporaryFiles && !intoSubfolder &&
+            IsReturningToOwnFolder(sourcePaths))
+        {
+            intent = FileDropIntent.Link;
+        }
+
         if (intent == FileDropIntent.None)
         {
+            return false;
+        }
+
+        if (await IsDropAlreadyHereAsync(intent, sourcePaths, destinationPath))
+        {
+            ShowSameDirectoryDropFeedback();
             return false;
         }
 
@@ -4706,9 +4753,7 @@ public sealed partial class FileSurfaceContent :
                 droppedFiles,
                 stack,
                 moveWhenMapped,
-                intentOverride: intent == FileDropIntent.Shortcut
-                    ? FileDropIntent.Shortcut
-                    : null);
+                intentOverride: ResolveIntentOverride(intent));
         }
 
         if (targetItem is { IsFolder: true, Path.Length: > 0 } folder)
@@ -4733,7 +4778,7 @@ public sealed partial class FileSurfaceContent :
             await ImportDroppedFilesAsync(
                 droppedFiles,
                 moveWhenMapped,
-                intentOverride: ResolveShortcutIntentOverride(intent),
+                intentOverride: ResolveIntentOverride(intent),
                 preferredManualIndex: preferredRawIndex,
                 activateManualSortOnSuccess: activateManualSortOnSuccess,
                 preferredStackAnchor: preferredStackAnchor);
@@ -4743,18 +4788,11 @@ public sealed partial class FileSurfaceContent :
             if (_lastImportSkippedUndisplayableCount == 0 &&
                 _settingsService.Settings.FileWidget.DragOutResultHintEnabled)
             {
-                // Same receipt contract as the WinUI drop path above: the
-                // count toast belongs to the result-hint setting and carries
-                // its dismiss affordance.
-                ShowFeedback(new(
-                    _localizationService.Format(
-                        moveWhenMapped == true
-                            ? "Widget.MovedCount"
-                            : "Widget.PastedCount",
-                        droppedFiles.Length),
-                    WidgetFeedbackSeverity.Success,
-                    "native-file-drop",
-                    DismissAction: DisableDragOutResultHintAsync));
+                ShowImportReceipt(
+                    moveWhenMapped,
+                    ResolveIntentOverride(intent),
+                    droppedFiles.Length,
+                    "native-file-drop");
             }
 
             // When entries were refused as undisplayable, the skip feedback
@@ -5451,7 +5489,7 @@ public sealed partial class FileSurfaceContent :
             GetSelectedItems() is { Count: > 0 } deleteTargets)
         {
             e.Handled = true;
-            await DeleteItemsAsync(deleteTargets, permanently: shift);
+            await RemoveOrDeleteItemsAsync(deleteTargets, permanently: shift);
             return;
         }
 
@@ -5796,7 +5834,7 @@ public sealed partial class FileSurfaceContent :
     {
         if (GetSelectedItems() is { Count: > 0 } items)
         {
-            await DeleteItemsAsync(items);
+            await RemoveOrDeleteItemsAsync(items);
         }
     }
 
@@ -5992,11 +6030,32 @@ public sealed partial class FileSurfaceContent :
                         ViewModel.CurrentFolderPath));
             return;
         }
-        if (await AreAllSourcesAlreadyInDestinationResolvedAsync(
+        // Cut and paste moves an item from one widget to another, so it follows
+        // the same rule as a drag. Copy and paste asks for a second file.
+        FileDropIntent? pasteIntent = move &&
+            (ViewModel.LinksByDefault || IsReturningToOwnFolder(sourcePaths))
+                ? FileDropIntent.Link
+                : null;
+        if (await IsDropAlreadyHereAsync(
+                pasteIntent ?? FileDropIntent.None,
                 sourcePaths,
                 ViewModel.CurrentFolderPath))
         {
             ShowSameDirectoryDropFeedback();
+            return;
+        }
+        if (pasteIntent == FileDropIntent.Link)
+        {
+            await ImportPathsWithTrackedProgressAsync(
+                sourcePaths,
+                moveWhenMapped: false,
+                FileDropIntent.Link);
+            _cutClipboardPaths = [];
+            ApplyCutState();
+            ShowFeedback(new WidgetFeedbackRequest(
+                _localizationService.Format("Widget.ShownCount", sourcePaths.Length),
+                WidgetFeedbackSeverity.Success,
+                "file-paste"));
             return;
         }
         if (await Task.Run(() => FileService.IsUnsafeDirectoryTransfer(
@@ -6083,6 +6142,50 @@ public sealed partial class FileSurfaceContent :
             ? value as string
             : null;
     }
+
+    /// <summary>
+    /// The Delete gesture. A file shown in place lives somewhere else, so
+    /// deleting its tile only takes it off this widget; recycling the real file
+    /// is a separate menu command.
+    /// </summary>
+    private async Task RemoveOrDeleteItemsAsync(
+        IReadOnlyList<WidgetItem> items,
+        bool permanently = false)
+    {
+        WidgetItem[] linked = items.Where(ViewModel.IsLinkedItem).ToArray();
+        if (linked.Length > 0)
+        {
+            RemoveItemsFromWidget(linked);
+        }
+
+        if (linked.Length < items.Count)
+        {
+            await DeleteItemsAsync(items.Except(linked).ToArray(), permanently);
+        }
+    }
+
+    private void RemoveItemsFromWidget(IReadOnlyList<WidgetItem> items)
+    {
+        if (TryBlockTransferMutation(items))
+        {
+            return;
+        }
+
+        int removed = ViewModel.UnlinkPaths(items.Select(item => item.Path)).Count;
+        if (removed == 0)
+        {
+            return;
+        }
+
+        UpdateEmptyState();
+        ShowFeedback(new WidgetFeedbackRequest(
+            _localizationService.Format("Widget.RemovedFromWidget", removed),
+            WidgetFeedbackSeverity.Success,
+            "file-remove-from-widget"));
+    }
+
+    private bool AreSelectedItemsLinked() =>
+        GetSelectedItems() is { Count: > 0 } items && items.All(ViewModel.IsLinkedItem);
 
     private async Task DeleteItemsAsync(
         IReadOnlyList<WidgetItem> items,
@@ -6173,7 +6276,8 @@ public sealed partial class FileSurfaceContent :
     private async Task<IReadOnlyList<string>>
         ImportPathsWithTrackedProgressAsync(
             IEnumerable<string> paths,
-            bool? moveWhenMapped)
+            bool? moveWhenMapped,
+            FileDropIntent? intentOverride = null)
     {
         if (_isDisposed || _isImportBusy)
         {
@@ -6211,11 +6315,10 @@ public sealed partial class FileSurfaceContent :
             return await ImportDroppedFilesAsync(
                 droppedFiles,
                 moveWhenMapped,
-                intentOverride: moveWhenMapped is null &&
-                    _settingsService.Settings.FileWidget.ManagedDropAction ==
-                        SettingsService.ManagedDropActionShortcut
-                    ? FileDropIntent.Shortcut
-                    : null);
+                intentOverride: intentOverride ??
+                    (moveWhenMapped is null && ViewModel.LinksByDefault
+                        ? FileDropIntent.Link
+                        : null));
         }
         finally
         {

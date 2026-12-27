@@ -2076,6 +2076,12 @@ public sealed partial class WidgetManager
         }
 
         _settingsService.RemoveWidgetImmediate(widgetId);
+        if (config?.LinkedItemPaths is { Count: > 0 } released)
+        {
+            // Files that live in another widget's folder show up there again.
+            WidgetLinkedItems.NotifyChanged(null, released);
+        }
+
         _topologyLayoutService.RemoveSurface(_settingsService.Settings, widgetId);
         ClearWidgetGroupTransientState(widgetId);
         if (config is not null && FeatureWidgetSettings.IsFeatureWidget(config.WidgetKind))

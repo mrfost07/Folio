@@ -4,9 +4,25 @@ namespace Folio.ViewModels;
 
 public partial class WidgetViewModel
 {
-    private void ApplyPersistedAddedTimes(IReadOnlyList<WidgetItem> items)
+    private void ApplyPersistedAddedTimes(IReadOnlyList<WidgetItem> items, bool isMappedRoot)
     {
         EnsureAddedAtDictionaryComparer();
+        if (!isMappedRoot)
+        {
+            // These times belong to the widget's own items. Treating an opened
+            // subfolder as the widget's contents used to erase all of them.
+            foreach (WidgetItem item in items)
+            {
+                item.AddedAt = Config.FileAddedAtByPath.TryGetValue(item.Path, out DateTimeOffset known)
+                    ? known
+                    : item.CreatedAt != default
+                        ? new DateTimeOffset(DateTime.SpecifyKind(item.CreatedAt, DateTimeKind.Local))
+                        : DateTimeOffset.Now;
+            }
+
+            return;
+        }
+
         bool isLegacySeed = !Config.FileAddedAtTrackingInitialized;
         bool changed = false;
         var currentPaths = items

@@ -171,10 +171,10 @@ internal sealed class Migration_15_To_16 : ISettingsMigration
     public void Migrate(AppSettings settings)
     {
         // The old implicit default was persisted as Move. Start those profiles
-        // with links so the first ordinary drop after upgrade preserves its source.
+        // showing files in place so the first ordinary drop after upgrade preserves its source.
         if (settings.FileWidget.ManagedDropAction == SettingsService.ManagedDropActionMove)
         {
-            settings.FileWidget.ManagedDropAction = SettingsService.ManagedDropActionShortcut;
+            settings.FileWidget.ManagedDropAction = SettingsService.ManagedDropActionLink;
         }
     }
 }

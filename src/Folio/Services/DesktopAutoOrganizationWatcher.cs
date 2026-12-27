@@ -80,7 +80,8 @@ public sealed class DesktopAutoOrganizationWatcher : IDisposable
         Directory.CreateDirectory(desktopPath);
         _scanner = new DesktopOrganizationScanner(
             new DesktopOrganizationClassifier(),
-            () => desktopPath);
+            () => desktopPath,
+            shownInWidgets: () => WidgetLinkedItems.GetAll(settingsService.Settings.WidgetLayout.Widgets));
         _watcher = new FileSystemWatcher(desktopPath)
         {
             IncludeSubdirectories = false,

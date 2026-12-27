@@ -26,7 +26,9 @@ public sealed class DesktopOrganizationCoordinator
         _organizerService = organizerService;
         _localizationService = localizationService;
         var classifier = new DesktopOrganizationClassifier();
-        _scanner = new DesktopOrganizationScanner(classifier);
+        _scanner = new DesktopOrganizationScanner(
+            classifier,
+            shownInWidgets: () => WidgetLinkedItems.GetAll(settingsService.Settings.WidgetLayout.Widgets));
         _planner = new DesktopOrganizationPlanner(new DesktopOrganizationRuleResolver());
         _transaction = new DesktopOrganizationTransaction(
             settingsService,

@@ -385,7 +385,7 @@ public sealed class FileSurfaceParityContractTests
             surface,
             StringComparison.Ordinal);
         Assert.Contains(
-            "ResolveSurfaceDropOperation(",
+            "ResolveSurfaceDropIntent(",
             surface,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -424,7 +424,7 @@ public sealed class FileSurfaceParityContractTests
         Assert.True(externalEnd > externalStart);
         string externalFeedback = feedback[externalStart..externalEnd];
         Assert.Contains(
-            "ResolveSurfaceDropOperation(",
+            "ResolveSurfaceDropIntent(",
             externalFeedback,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -531,7 +531,7 @@ public sealed class FileSurfaceParityContractTests
         // fell through to the plan layer with no dedicated feedback.
         Assert.Contains("HasTransferConflict(", paste, StringComparison.Ordinal);
         Assert.Contains(
-            "AreAllSourcesAlreadyInDestinationResolvedAsync(",
+            "IsDropAlreadyHereAsync(",
             paste,
             StringComparison.Ordinal);
         Assert.Contains(

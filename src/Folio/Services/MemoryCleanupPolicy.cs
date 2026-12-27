@@ -8,7 +8,8 @@ internal readonly record struct MemoryCleanupActivitySnapshot(
     bool IsSearchPopupVisible,
     bool IsFolioForeground,
     bool IsPointerOverFolio,
-    bool IsDesktopOrganizationOpen = false);
+    bool IsDesktopOrganizationOpen = false,
+    bool IsUserAway = false);
 
 [Flags]
 internal enum BackgroundMemoryCleanupStage
@@ -36,9 +37,21 @@ internal static class MemoryCleanupPolicy
             !snapshot.IsOnboardingOpen &&
             !snapshot.IsSearchPopupVisible &&
             !snapshot.IsDesktopOrganizationOpen &&
-            !snapshot.IsFolioForeground &&
-            !snapshot.IsPointerOverFolio;
+            // A pointer left on a widget, or Folio staying the active window,
+            // says nothing once the keyboard and mouse have gone quiet.
+            (snapshot.IsUserAway ||
+             (!snapshot.IsFolioForeground && !snapshot.IsPointerOverFolio));
     }
+
+    /// <summary>
+    /// No keyboard or mouse input for long enough that where the pointer was
+    /// left no longer means someone is using Folio. Tick counts wrap, so the
+    /// difference is taken unsigned.
+    /// </summary>
+    internal static bool IsUserAway(uint nowTick, uint lastInputTick) =>
+        unchecked(nowTick - lastInputTick) >= UserAwayMilliseconds;
+
+    internal const uint UserAwayMilliseconds = 60_000;
 
     /// <summary>
     /// Restores the pre-1.4.5 visible-idle working-set trim gate: the user is
@@ -58,6 +71,29 @@ internal static class MemoryCleanupPolicy
         return IsVisibleIdleCandidate(snapshot) &&
             workingSetBytes >= VisibleIdleWorkingSetThresholdBytes &&
             privateBytes >= VisibleIdlePrivateBytesThreshold;
+    }
+
+    /// <summary>
+    /// Memory that must come back after a visible-idle reclaim before the next
+    /// one runs, so an untouched desktop is reclaimed once and then left alone.
+    /// </summary>
+    internal const long VisibleIdleReclaimGrowthBytes = 16L * 1024 * 1024;
+
+    /// <summary>
+    /// Whether an idle desktop with visible widgets has unused memory worth
+    /// returning. The hidden-widget cleanup never runs for someone who keeps
+    /// their widgets on screen, so without this the first start's leftovers
+    /// and every later peak stay committed for the whole session.
+    /// </summary>
+    public static bool ShouldReclaimVisibleIdleMemory(
+        MemoryCleanupActivitySnapshot snapshot,
+        long privateBytes,
+        long privateBytesAfterLastReclaim)
+    {
+        return IsVisibleIdleCandidate(snapshot) &&
+            (privateBytesAfterLastReclaim <= 0 ||
+             privateBytes - privateBytesAfterLastReclaim >=
+                VisibleIdleReclaimGrowthBytes);
     }
 
     /// <summary>

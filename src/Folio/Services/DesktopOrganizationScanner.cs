@@ -28,13 +28,16 @@ public sealed class DesktopOrganizationScanner
     private readonly DesktopOrganizationClassifier _classifier;
     private readonly Func<string> _desktopPathProvider;
     private readonly Func<string> _publicDesktopPathProvider;
+    private readonly Func<IReadOnlySet<string>> _shownInWidgets;
 
     public DesktopOrganizationScanner(
         DesktopOrganizationClassifier classifier,
         Func<string>? desktopPathProvider = null,
-        Func<string>? publicDesktopPathProvider = null)
+        Func<string>? publicDesktopPathProvider = null,
+        Func<IReadOnlySet<string>>? shownInWidgets = null)
     {
         _classifier = classifier;
+        _shownInWidgets = shownInWidgets ?? (() => new HashSet<string>());
         _desktopPathProvider = desktopPathProvider ??
             (() => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
         _publicDesktopPathProvider = publicDesktopPathProvider ??
@@ -45,16 +48,25 @@ public sealed class DesktopOrganizationScanner
         bool includeSlowItems = false,
         CancellationToken cancellationToken = default)
     {
-        return Task.Run(() => Scan(includeSlowItems, cancellationToken), cancellationToken);
+        IReadOnlySet<string> shownInWidgets = _shownInWidgets();
+        return Task.Run(() => Scan(includeSlowItems, shownInWidgets, cancellationToken), cancellationToken);
     }
 
-    internal DesktopOrganizationFileSnapshot CreateAutoOrganizationSnapshot(string path) =>
-        CreateSnapshot(
+    internal DesktopOrganizationFileSnapshot CreateAutoOrganizationSnapshot(string path)
+    {
+        DesktopOrganizationFileSnapshot snapshot = CreateSnapshot(
             path,
             NormalizeOptionalPath(_publicDesktopPathProvider()),
             includeSlowItems: false);
+        return snapshot.IsEligible && _shownInWidgets().Contains(snapshot.SourcePath)
+            ? snapshot with { ExclusionReason = DesktopOrganizationExclusionReason.ShownInWidget }
+            : snapshot;
+    }
 
-    private DesktopOrganizationScanResult Scan(bool includeSlowItems, CancellationToken cancellationToken)
+    private DesktopOrganizationScanResult Scan(
+        bool includeSlowItems,
+        IReadOnlySet<string> shownInWidgets,
+        CancellationToken cancellationToken)
     {
         string desktopPath = Path.GetFullPath(_desktopPathProvider());
         string publicDesktopPath = NormalizeOptionalPath(_publicDesktopPathProvider());
@@ -94,6 +106,12 @@ public sealed class DesktopOrganizationScanner
             foreach (string path in Directory.EnumerateFileSystemEntries(root, "*", SearchOption.TopDirectoryOnly))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (shownInWidgets.Contains(path))
+                {
+                    // Already organized: a widget shows it where it is.
+                    continue;
+                }
+
                 // Manual scanning can opt into public items. Auto organization
                 // continues to pass the public root to CreateSnapshot and excludes it.
                 sourceItems.Add(CreateSnapshot(path, string.Empty, includeSlowItems) with { SourceScope = scope });

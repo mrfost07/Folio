@@ -22,15 +22,17 @@
 
 [Watch the desktop demo](https://mrfost07.github.io/folio/#demo)
 
-Folio adds file widgets and everyday tools to the Windows desktop. Drop files, apps, and folders into a widget to create shortcuts while keeping the originals in place. You can also map an existing folder to browse its contents directly.
+Folio adds file widgets and everyday tools to the Windows desktop. Drop files, apps, and folders into a widget to show them there. The files stay where they are, stay visible on the desktop, and are never copied. Moving an item to another widget only changes which widget shows it. You can also map an existing folder to browse its contents directly.
 
-With the direct installer, select desktop items and right-click **Send to → Folio (one widget)** or **Folio (split by type)**. On Windows 11, **Send to** is under **Show more options**. The widgets contain shortcuts, and Explorer keeps the original icons and desktop layout.
+With the direct installer, select desktop items and right-click **Send to → Folio (one widget)** or **Folio (split by type)**. On Windows 11, **Send to** is under **Show more options**. The widgets show the same items, and Explorer keeps the original icons and desktop layout.
 
 You can also select desktop icons and choose **Group desktop** or **Group by type** in the Folio tray menu. Folio uses the selected files, app shortcuts, and folders. Windows system icons such as **This PC** are skipped. To add items by dragging, drop them onto a Folio file widget.
 
 Hold **Ctrl+left Alt** before dragging one desktop icon onto another to create a widget containing both. Windows keeps drawing the original icons and handling ordinary drags.
 
-Choose **Hide originals** in the Folio tray menu to keep grouped desktop items out of desktop selection. Folio keeps their paths, uses Windows' Hidden attribute, and turns off **Hidden items** and **Auto arrange icons**. File Explorer also hides these items in its normal view. Removing a widget shortcut restores its original when no tracked shortcut remains. **Show originals** restores the tracked items and the previous Windows settings.
+Removing an item from a widget never changes the file. Choose **Move to Recycle Bin** in its menu to delete the file itself. To keep only the widgets on the desktop, choose **Hide desktop icons** in the Folio tray menu. This hides every icon on the desktop screen, including the Recycle Bin. The files are not marked hidden, moved, or changed, and File Explorer still lists them.
+
+Earlier versions created shortcuts for grouped items and could hide the originals. At the first start, this version makes the originals visible, shows them in the same widgets, and moves the shortcuts it had created to the Recycle Bin.
 
 Use **Collapse all to titles** in **Settings → Capsule mode** to turn widgets into small, name-only capsules.
 
@@ -71,7 +73,7 @@ Every release publishes a matching `.sha256` sidecar for each installer. Code si
 - Use icon or list layouts, title styles, detail and path controls, manual or rule-based sorting, compact display density, per-widget icon size override, and one-line, two-line, or hidden file names. Widgets resize down to 50×50.
 - Reorder items directly and create folders with automatic scrolling and inline naming. Manual order is restored after restart.
 - Stack files manually, or let automatic grouping do it as a separate opt-in switch. A stack can expand inside the widget or open as an Adaptive, 3×3, or 5×5 popover that shares the grid's icon size, density, selection, and Ctrl+mouse-wheel behavior and stays within screen edges.
-- Drop files, apps, and folders to create shortcuts by default. Hold Ctrl to copy or Shift to move. To change the default, open **Settings → File widgets → Drag-and-drop behavior**. Drop files onto an application shortcut tile to open them with that application.
+- Drop files, apps, and folders to show them in place by default. Hold Ctrl to copy, Shift to move, or Alt to create a shortcut. Dropping onto a folder inside a widget works like in File Explorer. To change the default, open **Settings → File widgets → Drag-and-drop behavior**. Drop files onto an application shortcut tile to open them with that application.
 - Shell copy and move operations show per-item progress while keeping the source, destination, and receiving folders protected from conflicting changes.
 - Move existing files into managed storage through a copy-first migration with preview, per-phase progress, verification, and resumable retry; the source is never auto-deleted. Choosing a storage root on a network drive, a removable disk, the system drive, or a desktop-overlapping folder warns up front.
 - Create shortcuts, permanently delete with confirmation and partial-result reporting, run a supported executable as administrator, or open the rest of the native Shell menu near the pointer.

@@ -1043,6 +1043,12 @@ public sealed partial class FileSurfaceContent
                     cancellationToken: ActiveImportCancellationToken));
             }
 
+            if (move)
+            {
+                await ViewModel.HandleItemsMovedOutAsync(
+                    results.Select(result => result.SourcePath));
+            }
+
             if (!string.IsNullOrWhiteSpace(ViewModel.MappedFolderPath))
             {
                 await ViewModel.RefreshFromConfigAsync(clearIconCacheBeforeHydration: false);
@@ -2242,9 +2248,11 @@ public sealed partial class FileSurfaceContent
             return;
         }
 
-        if (AreAllSourcesAlreadyInDestinationLexically(
-                payload.Paths,
-                ViewModel.CurrentFolderPath))
+        FileDropIntent resolvedIntent = ResolveSurfaceDropIntent(
+            payload.DataView,
+            e.AllowedOperations,
+            destinationFolderPath: ViewModel.CurrentFolderPath);
+        if (IsDropAlreadyHere(resolvedIntent, payload.Paths))
         {
             e.AcceptedOperation = DataPackageOperation.None;
             if (payload.IsFolioFileDrag)
@@ -2259,10 +2267,6 @@ public sealed partial class FileSurfaceContent
         }
 
         SetStackMemberDropTarget(border);
-        FileDropIntent resolvedIntent = ResolveSurfaceDropIntent(
-            payload.DataView,
-            e.AllowedOperations,
-            destinationFolderPath: ViewModel.CurrentFolderPath);
         e.AcceptedOperation = ToDataPackageOperation(resolvedIntent);
         if (payload.IsFolioFileDrag)
         {
@@ -2385,8 +2389,18 @@ public sealed partial class FileSurfaceContent
             {
                 using DroppedFileBatch batch =
                     await GetSurfaceDropFilesAsync(e.DataView);
-                if (await AreAllSourcesAlreadyInDestinationResolvedAsync(
-                        batch.Files.Select(file => file.Path),
+                string[] sourcePaths = batch.Files
+                    .Select(file => file.Path)
+                    .ToArray();
+                FileDropIntent resolvedIntent = ResolveSurfaceDropIntent(
+                    payload.DataView,
+                    e.AllowedOperations,
+                    forceCopy: batch.Files.Any(file => file.ForceManagedCopy),
+                    destinationFolderPath: ViewModel.CurrentFolderPath,
+                    sourcePathsOverride: sourcePaths);
+                if (await IsDropAlreadyHereAsync(
+                        resolvedIntent,
+                        sourcePaths,
                         ViewModel.CurrentFolderPath))
                 {
                     e.AcceptedOperation = DataPackageOperation.None;
@@ -2394,12 +2408,6 @@ public sealed partial class FileSurfaceContent
                     CancelAndResetTrackedImport();
                     return;
                 }
-                FileDropIntent resolvedIntent = ResolveSurfaceDropIntent(
-                    payload.DataView,
-                    e.AllowedOperations,
-                    forceCopy: batch.Files.Any(file => file.ForceManagedCopy),
-                    destinationFolderPath: ViewModel.CurrentFolderPath,
-                    sourcePathsOverride: batch.Files.Select(file => file.Path));
                 DataPackageOperation accepted =
                     ToDataPackageOperation(resolvedIntent);
                 if (accepted == DataPackageOperation.None)
@@ -2421,8 +2429,7 @@ public sealed partial class FileSurfaceContent
                     await ImportDroppedFilesAsync(
                         batch.Files,
                         moveWhenMapped,
-                        intentOverride: ResolveShortcutIntentOverride(
-                            resolvedIntent));
+                        intentOverride: ResolveIntentOverride(resolvedIntent));
                 WidgetItem[] importedItems = ViewModel.Items
                     .Where(item => !existingPaths.Contains(
                         Path.GetFullPath(item.Path)))

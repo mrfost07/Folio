@@ -17,26 +17,21 @@ internal static class DesktopShellFolderView
     private const int FindWindowSlot = 15;
     private const int QueryServiceSlot = 3;
     private const int GetActiveViewSlot = 15;
-    private const int GetChildSlot = 6;
-    private const int CountItemsSlot = 7;
-    private const int GetItemPositionSlot = 11;
     private const int GetItemSlot = 29;
     private const int GetSelectionSlot = 32;
     private const int GetDisplayNameSlot = 5;
     private const int SelectionCountSlot = 7;
     private const int SelectionItemSlot = 8;
     private const int GetAutoArrangeSlot = 14;
-    private const int PositionItemsSlot = 16;
     private const int SetCurrentFolderFlagsSlot = 24;
+    private const int GetCurrentFolderFlagsSlot = 25;
     private const int SetFolderViewOptionsSlot = 3;
     private const uint AutoArrangeFlag = 1;
+    private const uint NoIconsFlag = 0x1000;
     private const uint CustomPositionFlag = 2;
-    private const uint AllViewItems = 2;
-    private const uint PositionWithoutSelection = 0x80000080;
     private const int ShellWindowDesktop = 8;
     private const int NeedDispatch = 1;
     private const uint FileSystemPath = 0x80058000;
-    private const uint AbsoluteParsingName = 0x80028000;
     private const uint ClassContextAll = 23;
     private const int RpcChangedMode = unchecked((int)0x80010106);
 
@@ -92,8 +87,6 @@ internal static class DesktopShellFolderView
         }
     }
 
-    internal static bool? ReadAutoArrange() => WithView(ReadAutoArrange, (bool?)null);
-
     internal static bool TrySetAutoArrange(bool enabled) => WithView(view =>
     {
         if (ReadAutoArrange(view) == enabled)
@@ -121,79 +114,16 @@ internal static class DesktopShellFolderView
         }
     }, false);
 
-    internal static async Task<bool> TryPrepareForGroupingAsync()
-    {
-        if (!DesktopShellVisibility.ShowsHiddenItems() && ReadAutoArrange() == false)
-        {
-            return true;
-        }
-
-        var positions = new Dictionary<string, DesktopPoint>(StringComparer.OrdinalIgnoreCase);
-        if (!WithView(view => VisitPositions(view, (name, _, point) => positions.TryAdd(name, point)), false) ||
-            !DesktopShellVisibility.TrySetShowsHiddenItems(false) || !TrySetAutoArrange(false))
-        {
-            return false;
-        }
-
-        // Explorer refreshes its view after the preference changes. Restore
-        // coordinates on the refreshed view, then verify across that refresh.
-        var refreshInterval = TimeSpan.FromMilliseconds(500);
-        for (int attempt = 0; attempt < 3; attempt++)
-        {
-            await Task.Delay(refreshInterval).ConfigureAwait(false);
-            if (!WithView(view => RestorePositions(view, positions), false))
-            {
-                continue;
-            }
-
-            await Task.Delay(refreshInterval).ConfigureAwait(false);
-            if (WithView(view => VisitPositions(view, (name, _, point) =>
-                !positions.TryGetValue(name, out DesktopPoint original) || original == point), false))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool RestorePositions(IntPtr view, Dictionary<string, DesktopPoint> positions)
-    {
-        var positionItem = ComVtable.Slot<PositionItem>(view, PositionItemsSlot);
-        return VisitPositions(view, (name, child, point) =>
-            !positions.TryGetValue(name, out DesktopPoint original) || original == point ||
-            positionItem(view, 1, in child, in original, PositionWithoutSelection) >= 0);
-    }
-
-    private static bool VisitPositions(IntPtr view, Func<string, IntPtr, DesktopPoint, bool> action)
-    {
-        if (ComVtable.Slot<CountItems>(view, CountItemsSlot)(view, AllViewItems, out int count) < 0)
-        {
-            return false;
-        }
-
-        var getChild = ComVtable.Slot<GetChild>(view, GetChildSlot);
-        var getPosition = ComVtable.Slot<GetItemPosition>(view, GetItemPositionSlot);
-        for (int index = 0; index < count; index++)
-        {
-            string? name = ReadName(view, index, AbsoluteParsingName);
-            int result = getChild(view, index, out IntPtr child);
-            try
-            {
-                if (string.IsNullOrEmpty(name) || result < 0 || child == IntPtr.Zero ||
-                    getPosition(view, child, out DesktopPoint point) < 0 || !action(name, child, point))
-                {
-                    return false;
-                }
-            }
-            finally
-            {
-                Marshal.FreeCoTaskMem(child);
-            }
-        }
-
-        return true;
-    }
+    /// <summary>
+    /// Shows or hides every icon on the desktop screen, like Windows' own "Show
+    /// desktop icons". Only the desktop view changes: files keep their
+    /// attributes and File Explorer windows still list them.
+    /// </summary>
+    internal static bool TrySetIconsVisible(bool visible) => WithView(view =>
+        ComVtable.Slot<SetFlags>(view, SetCurrentFolderFlagsSlot)(
+            view, NoIconsFlag, visible ? 0 : NoIconsFlag) >= 0 &&
+        ComVtable.Slot<GetFlags>(view, GetCurrentFolderFlagsSlot)(view, out uint flags) >= 0 &&
+        ((flags & NoIconsFlag) == 0) == visible, false);
 
     private static bool? ReadAutoArrange(IntPtr view) =>
         ComVtable.Slot<GetAutoArrange>(view, GetAutoArrangeSlot)(view) switch
@@ -308,9 +238,6 @@ internal static class DesktopShellFolderView
         [FieldOffset(0)] public ushort Type;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct DesktopPoint(int X, int Y);
-
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int FindWindow(IntPtr self, ref AutomationVariant location, ref AutomationVariant root,
         int windowClass, out int hwnd, int options, out IntPtr dispatch);
@@ -335,15 +262,10 @@ internal static class DesktopShellFolderView
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int GetAutoArrange(IntPtr self);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int CountItems(IntPtr self, uint scope, out int count);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int GetChild(IntPtr self, int index, out IntPtr child);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int GetItemPosition(IntPtr self, IntPtr child, out DesktopPoint position);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int PositionItem(IntPtr self, uint count, in IntPtr child, in DesktopPoint point, uint flags);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int SetFlags(IntPtr self, uint mask, uint flags);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int GetFlags(IntPtr self, out uint flags);
 }

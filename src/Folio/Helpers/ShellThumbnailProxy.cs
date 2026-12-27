@@ -824,6 +824,86 @@ internal static class ShellThumbnailProxy
         }
     }
 
+    /// <summary>
+    /// Averages a Shell icon payload down by whole factors while its shorter
+    /// side stays at or above <paramref name="minimumSide"/>. The Shell is
+    /// asked for 256 px so it picks its best frame, but keeping that 256 KB
+    /// bitmap for a tile drawn at 30-60 px wastes most of it. Call this only
+    /// after the padding checks, which need the original frame sizes. Returns
+    /// the same array when nothing can be saved.
+    /// </summary>
+    internal static byte[] ShrinkIconPayload(byte[] bytes, int minimumSide)
+    {
+        if (minimumSide <= 0 ||
+            !TryReadVisibleBitmapPayload(bytes, out BitmapPayloadInfo payload))
+        {
+            return bytes;
+        }
+
+        int factor = 1;
+        while (payload.Width % (factor * 2) == 0 &&
+               payload.Height % (factor * 2) == 0 &&
+               Math.Min(payload.Width, payload.Height) / (factor * 2) >= minimumSide)
+        {
+            factor *= 2;
+        }
+
+        if (factor == 1)
+        {
+            return bytes;
+        }
+
+        int width = payload.Width / factor;
+        int height = payload.Height / factor;
+        int pixelByteCount = width * height * 4;
+        byte[] output = new byte[payload.PixelOffset + pixelByteCount];
+        Buffer.BlockCopy(bytes, 0, output, 0, payload.PixelOffset);
+        WriteInt32(output, 2, output.Length);
+        WriteInt32(output, 18, width);
+        WriteInt32(output, 22, payload.SignedHeight < 0 ? -height : height);
+        WriteInt32(output, 34, pixelByteCount);
+
+        int sourceRowBytes = payload.Width * 4;
+        int samples = factor * factor;
+        int target = payload.PixelOffset;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++, target += 4)
+            {
+                // Weight colors by alpha: transparent pixels carry black and
+                // would otherwise darken the edge of the artwork.
+                int blue = 0, green = 0, red = 0, alpha = 0;
+                for (int row = 0; row < factor; row++)
+                {
+                    int source = payload.PixelOffset +
+                        ((y * factor + row) * sourceRowBytes) +
+                        (x * factor * 4);
+                    for (int column = 0; column < factor; column++, source += 4)
+                    {
+                        int weight = bytes[source + 3];
+                        blue += bytes[source] * weight;
+                        green += bytes[source + 1] * weight;
+                        red += bytes[source + 2] * weight;
+                        alpha += weight;
+                    }
+                }
+
+                if (alpha == 0)
+                {
+                    continue;
+                }
+
+                int half = alpha / 2;
+                output[target] = (byte)((blue + half) / alpha);
+                output[target + 1] = (byte)((green + half) / alpha);
+                output[target + 2] = (byte)((red + half) / alpha);
+                output[target + 3] = (byte)((alpha + (samples / 2)) / samples);
+            }
+        }
+
+        return output;
+    }
+
     private static bool TryReadVisibleBitmapPayload(
         byte[] bytes,
         out BitmapPayloadInfo payload)

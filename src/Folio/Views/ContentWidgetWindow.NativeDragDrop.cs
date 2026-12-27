@@ -100,9 +100,7 @@ public sealed partial class ContentWidgetWindow
                     CreateNativeFileDropDescription,
                     ShouldUseNativeFileDropVisual,
                     ShouldFollowWindowsNativeFileDrop,
-                    () => CurrentContent is FileWidgetContentAdapter &&
-                          App.Current.SettingsService.Settings.FileWidget.ManagedDropAction ==
-                              SettingsService.ManagedDropActionShortcut);
+                    ShouldLinkNativeFileDrop);
                 target.DragEnterEvent += NativeFileDropTarget_DragEnterEvent;
                 target.DragOverEvent += NativeFileDropTarget_DragOverEvent;
                 target.DragLeaveEvent += NativeFileDropTarget_DragLeaveEvent;
@@ -252,9 +250,25 @@ public sealed partial class ContentWidgetWindow
     private bool ShouldFollowWindowsNativeFileDrop()
     {
         return string.Equals(
-            App.Current.SettingsService.Settings.ManagedDropAction,
-            SettingsService.ManagedDropActionFollowWindows,
-            StringComparison.Ordinal);
+                   App.Current.SettingsService.Settings.ManagedDropAction,
+                   SettingsService.ManagedDropActionFollowWindows,
+                   StringComparison.Ordinal) ||
+               // A folder cannot show files that live elsewhere, so dropping on
+               // one does what it does in Explorer.
+               (IsLinkingNativeFileDrops() && !ShouldLinkNativeFileDrop());
+    }
+
+    private bool IsLinkingNativeFileDrops()
+    {
+        return CurrentContent is FileWidgetContentAdapter &&
+               App.Current.SettingsService.Settings.FileWidget.ManagedDropAction ==
+                   SettingsService.ManagedDropActionLink;
+    }
+
+    private bool ShouldLinkNativeFileDrop()
+    {
+        return CurrentContent is FileWidgetContentAdapter { ViewModel.LinksByDefault: true } &&
+               _nativeFileDropItemTarget is null or WidgetStackItem or { IsFolder: false };
     }
 
     private NativeDropDescriptionText? CreateNativeFileDropDescription(
@@ -328,7 +342,9 @@ public sealed partial class ContentWidgetWindow
         {
             NativeDropEffectPolicy.Copy => "Widget.CopyToFolder",
             NativeDropEffectPolicy.Move => "Widget.MoveToFolder",
-            NativeDropEffectPolicy.Link => "Widget.CreateShortcut",
+            NativeDropEffectPolicy.Link => IsShortcutGestureHeld() || !ShouldLinkNativeFileDrop()
+                ? "Widget.CreateShortcut"
+                : "Widget.ShowInWidget",
             _ => null
         };
         if (localizationKey is null)
@@ -358,6 +374,13 @@ public sealed partial class ContentWidgetWindow
                     ? "Folio"
                     : _config.Name.Trim();
         return new NativeDropDescriptionText(message, targetName);
+    }
+
+    private static bool IsShortcutGestureHeld()
+    {
+        return Win32Helper.IsKeyPressed(Windows.System.VirtualKey.Menu) ||
+               (Win32Helper.IsKeyPressed(Windows.System.VirtualKey.Control) &&
+                Win32Helper.IsKeyPressed(Windows.System.VirtualKey.Shift));
     }
 
     internal static string ToShellDropDescriptionMessage(string localized)
@@ -1316,7 +1339,8 @@ public sealed partial class ContentWidgetWindow
         System.Threading.Interlocked.Increment(
             ref _nativeFileDropPointerGeneration);
         _nativeDropIntentHandledForLegacyCallback = true;
-        bool followWindows = ShouldFollowWindowsNativeFileDrop();
+        bool linksByDefault = IsLinkingNativeFileDrops();
+        bool followWindows = linksByDefault || ShouldFollowWindowsNativeFileDrop();
         // The forced intent must obey the same allowed-effect constraints the
         // deferred re-resolution applies; otherwise Shift on a source that
         // never announced Move would force a transfer that deletes originals.
@@ -1328,6 +1352,13 @@ public sealed partial class ContentWidgetWindow
         FileDropIntent? forcedIntent = args.ShortcutRequested &&
             !args.ContainsTemporaryFiles
                 ? FileDropIntent.Shortcut
+                // The import turns this into a real move or copy when the
+                // release lands on a folder.
+                : NativeDropEffectPolicy.ShouldLinkInPlace(
+                    args.ContainsTemporaryFiles,
+                    args.KeyState,
+                    linksByDefault)
+                ? FileDropIntent.Link
                 : followWindows &&
                   (args.KeyState & NativeDropEffectPolicy.ControlKeyState) != 0 &&
                   sourceCanCopy
@@ -1404,6 +1435,7 @@ public sealed partial class ContentWidgetWindow
         Copy,
         Move,
         Shortcut,
+        Link,
         OpenWithApp
     }
 
@@ -1415,11 +1447,17 @@ public sealed partial class ContentWidgetWindow
         // returns, so a closure reading the field at dispatch time always
         // saw null and the "open with" menu item never appeared.
         WidgetItem? capturedLaunchTarget = _nativeFileDropLaunchTarget;
+        bool canShowInPlace = !args.ContainsTemporaryFiles &&
+            CurrentContent is FileWidgetContentAdapter { ViewModel.CanShowItemsInPlace: true } &&
+            _nativeFileDropItemTarget is null or WidgetStackItem or { IsFolder: false };
         if (!DispatcherQueue.TryEnqueue(async () =>
         {
                 WidgetItem? launchTarget = capturedLaunchTarget;
                 NativeRightDropChoice choice =
-                    await ShowNativeRightButtonDropChoiceAsync(args, launchTarget);
+                    await ShowNativeRightButtonDropChoiceAsync(
+                        args,
+                        launchTarget,
+                        canShowInPlace);
                 if (choice == NativeRightDropChoice.Cancel)
                 {
                     RunOnNativeFileDropUiThread(file =>
@@ -1445,9 +1483,14 @@ public sealed partial class ContentWidgetWindow
                     copyWhenMapped,
                     args.ScreenX,
                     args.ScreenY,
-                    choice == NativeRightDropChoice.Shortcut
-                        ? FileDropIntent.Shortcut
-                        : null,
+                    choice switch
+                    {
+                        NativeRightDropChoice.Shortcut => FileDropIntent.Shortcut,
+                        NativeRightDropChoice.Link => FileDropIntent.Link,
+                        // A choice from the menu outranks the default rule.
+                        NativeRightDropChoice.Move => FileDropIntent.Move,
+                        _ => FileDropIntent.Copy
+                    },
                     args.AllowedEffects);
             }))
         {
@@ -1509,7 +1552,8 @@ public sealed partial class ContentWidgetWindow
 
     private async Task<NativeRightDropChoice> ShowNativeRightButtonDropChoiceAsync(
         NativeDropIntentEventArgs args,
-        WidgetItem? launchTarget)
+        WidgetItem? launchTarget,
+        bool canShowInPlace)
     {
         // Quick Capture and Todo have their own import contracts; keep their
         // native right-button drop deterministic instead of presenting file
@@ -1533,6 +1577,15 @@ public sealed partial class ContentWidgetWindow
                     "Widget.DropOnShortcutOpenWith",
                     shortcut.Name),
                 NativeRightDropChoice.OpenWithApp,
+                completion);
+        }
+
+        if (canShowInPlace)
+        {
+            AddNativeRightChoice(
+                menu,
+                App.Current.LocalizationService.T("Widget.ShowHere"),
+                NativeRightDropChoice.Link,
                 completion);
         }
 

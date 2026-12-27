@@ -29,7 +29,7 @@ public partial class App
     private const string TrayIconStyleHidden = "Hidden";
     private MenuFlyoutItem? _trayGroupDesktopItem;
     private MenuFlyoutItem? _trayGroupDesktopByTypeItem;
-    private MenuFlyoutItem? _trayHideGroupedOriginalsItem;
+    private MenuFlyoutItem? _trayDesktopIconsItem;
 
     // Reads the Core slice, not the AppSettings facade: the facade-access
     // ratchet forbids new passthrough reads (SettingsSliceOwnershipContract).
@@ -123,8 +123,8 @@ public partial class App
         _trayGroupDesktopByTypeItem = CreateDesktopGroupingMenuItem(contextMenu, splitByType: true);
         contextMenu.Items.Add(_trayGroupDesktopItem);
         contextMenu.Items.Add(_trayGroupDesktopByTypeItem);
-        _trayHideGroupedOriginalsItem = CreateHideGroupedOriginalsItem(contextMenu);
-        contextMenu.Items.Add(_trayHideGroupedOriginalsItem);
+        _trayDesktopIconsItem = CreateDesktopIconsMenuItem(contextMenu);
+        contextMenu.Items.Add(_trayDesktopIconsItem);
         contextMenu.Items.Add(new MenuFlyoutSeparator());
         foreach (var descriptor in new WidgetContentFactory(LocalizationService).GetCreateEntryDescriptors())
         {
@@ -154,6 +154,7 @@ public partial class App
         PrepareTrayContextMenu(contextMenu);
 
         _trayWindow = new Window { Title = "Folio Tray Host" };
+        _trayWindow.Closed += OnTrayHostClosed;
         AppBranding.ApplyWindowIcon(_trayWindow.AppWindow);
         // Early-logon sessions can reject these windowing calls (E_NOTIMPL is
         // observed on IsShownInSwitchers); a 1x1 host window that leaks into
@@ -308,6 +309,19 @@ public partial class App
         });
 
         ThemeService.AppearanceChanged += UpdateTrayIconAppearance;
+    }
+
+    // Windows closes this window when it asks the app to end, for a sign-out or
+    // so an update can replace files in use. The tray icon, the hotkeys and the
+    // recovery watcher live on it, so carrying on without it would leave widgets
+    // that can no longer be reached.
+    private void OnTrayHostClosed(object sender, WindowEventArgs args)
+    {
+        if (!IsShuttingDown)
+        {
+            Log("[Tray] Tray host closed by the system; exiting");
+            ExitApplication();
+        }
     }
 
     /// <summary>Attempts per tray creation pass through the early-logon window
@@ -524,6 +538,9 @@ public partial class App
         {
             _trayGroupDesktopByTypeItem.IsEnabled = canCreateWidget;
         }
+
+        // Windows' own desktop menu changes this too, so read it on every open.
+        RefreshDesktopIconsMenuItem();
 
         foreach (var item in _trayCreateWidgetItems.Values)
         {
@@ -1123,12 +1140,7 @@ public partial class App
             _trayGroupDesktopByTypeItem.Text = LocalizationService.T("DesktopIcons.GroupByType");
         }
 
-        if (_trayHideGroupedOriginalsItem is not null)
-        {
-            _trayHideGroupedOriginalsItem.Text = LocalizationService.T(DesktopOriginals?.Enabled == true
-                ? "DesktopIcons.ShowOriginals" : "DesktopIcons.HideOriginals");
-            _trayHideGroupedOriginalsItem.IsEnabled = DesktopOriginals is not null;
-        }
+        RefreshDesktopIconsMenuItem();
 
         if (_trayMapFolderItem is not null)
         {
@@ -1209,21 +1221,6 @@ public partial class App
         await action();
     }
 
-    private MenuFlyoutItem CreateHideGroupedOriginalsItem(MenuFlyout menu)
-    {
-        var item = new MenuFlyoutItem
-        {
-            Text = LocalizationService.T("DesktopIcons.HideOriginals"),
-            Width = TrayMenuItemWidth,
-            Icon = new SymbolIcon(Symbol.View),
-            IsEnabled = false
-        };
-        ToolTipService.SetToolTip(item, LocalizationService.T("DesktopIcons.HidingDescription"));
-        AttachTrayMenuItemInteraction(item,
-            () => RunTrayMenuActionAsync(menu, ToggleDesktopOriginalsAsync));
-        return item;
-    }
-
     private MenuFlyoutItem CreateDesktopGroupingMenuItem(MenuFlyout menu, bool splitByType)
     {
         var item = new MenuFlyoutItem
@@ -1235,6 +1232,33 @@ public partial class App
         AttachTrayMenuItemInteraction(item,
             () => RunTrayMenuActionAsync(menu, () => GroupSelectedDesktopIconsAsync(splitByType)));
         return item;
+    }
+
+    private MenuFlyoutItem CreateDesktopIconsMenuItem(MenuFlyout menu)
+    {
+        var item = new MenuFlyoutItem { Width = TrayMenuItemWidth };
+        AttachTrayMenuItemInteraction(item,
+            () => RunTrayMenuActionAsync(menu, ToggleDesktopIconsAsync));
+        return item;
+    }
+
+    private void RefreshDesktopIconsMenuItem()
+    {
+        if (_trayDesktopIconsItem is not { } item)
+        {
+            return;
+        }
+
+        bool visible = WidgetLayerService.AreDesktopIconsVisible();
+        item.Text = LocalizationService.T(visible ? "DesktopIcons.Hide" : "DesktopIcons.Show");
+        item.Icon = new FontIcon { Glyph = visible ? "\uED1A" : "\uE7B3" };
+    }
+
+    private static async Task ToggleDesktopIconsAsync()
+    {
+        bool show = !WidgetLayerService.AreDesktopIconsVisible();
+        bool changed = await Task.Run(() => DesktopShellFolderView.TrySetIconsVisible(show));
+        Log($"[DesktopIcons] Toggle visible={show} changed={changed}");
     }
 
     private async Task GroupSelectedDesktopIconsAsync(bool splitByType)

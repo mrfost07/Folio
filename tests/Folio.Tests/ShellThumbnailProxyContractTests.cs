@@ -128,6 +128,54 @@ public sealed class ShellThumbnailProxyContractTests
     }
 
     [Fact]
+    public void ShrinkIconPayload_KeepsAValidQuarterSizeBitmap()
+    {
+        byte[] payload = CreateBitmapPayload(256, 256, 0, 0, 256, 256, alpha: 0xFF);
+
+        byte[] small = ShellThumbnailProxy.ShrinkIconPayload(payload, 128);
+
+        Assert.Equal(138 + (128 * 128 * 4), small.Length);
+        Assert.True(ShellThumbnailProxy.IsVisibleBitmapPayload(small));
+        Assert.Equal(128, BitConverter.ToInt32(small, 18));
+        Assert.Equal(-128, BitConverter.ToInt32(small, 22));
+        Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0xFF }, small[138..142]);
+        Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0xFF }, small[^4..]);
+    }
+
+    [Fact]
+    public void ShrinkIconPayload_DoesNotDarkenTheEdgeOfTheArtwork()
+    {
+        // The artwork starts at an odd pixel, so its first column averages one
+        // opaque and one transparent pixel: half the alpha, the same color.
+        byte[] payload = CreateBitmapPayload(256, 256, 1, 0, 255, 256, alpha: 0xFF);
+
+        byte[] small = ShellThumbnailProxy.ShrinkIconPayload(payload, 128);
+
+        Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0x80 }, small[138..142]);
+        Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0xFF }, small[142..146]);
+    }
+
+    [Theory]
+    [InlineData(128, 128)]
+    [InlineData(200, 200)]
+    [InlineData(48, 48)]
+    [InlineData(255, 255)]
+    public void ShrinkIconPayload_LeavesIconsThatCannotShrinkAlone(int width, int height)
+    {
+        byte[] payload = CreateBitmapPayload(width, height, 0, 0, width, height, alpha: 0xFF);
+
+        Assert.Same(payload, ShellThumbnailProxy.ShrinkIconPayload(payload, 128));
+    }
+
+    [Fact]
+    public void ShrinkIconPayload_LeavesOtherImageFormatsAlone()
+    {
+        byte[] png = [0x89, (byte)'P', (byte)'N', (byte)'G', .. new byte[200]];
+
+        Assert.Same(png, ShellThumbnailProxy.ShrinkIconPayload(png, 128));
+    }
+
+    [Fact]
     public void ArtworkBelowSignificantAlpha_KeepsNonTransparentBounds()
     {
         // A payload whose every pixel is that faint has no artwork to frame, so

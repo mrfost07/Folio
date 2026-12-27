@@ -127,6 +127,11 @@ internal static class RestoreMachineLocalPathRebase
         int widgetCount = 0;
         foreach (WidgetConfig widget in settings.WidgetLayout.Widgets)
         {
+            // Order, stacks and items shown in place point into the profile too.
+            WidgetFileStackSettings.RebaseManagedFolderPaths(
+                widget,
+                sourceProfile,
+                targetProfile);
             if (widget.WidgetKind != WidgetKind.File ||
                 !widget.FollowsDefaultStoragePath ||
                 string.IsNullOrWhiteSpace(widget.MappedFolderPath))
