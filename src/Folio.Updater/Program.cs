@@ -157,7 +157,8 @@ internal static class Program
                      installDirectory,
                      options.Silent,
                      installScope,
-                     installerLanguage))
+                     installerLanguage,
+                     options.Unattended))
         {
             startInfo.ArgumentList.Add(argument);
         }
@@ -222,7 +223,8 @@ internal static class Program
         string installDirectory,
         bool silent,
         DirectInstallScope installScope,
-        string installerLanguage = "")
+        string installerLanguage = "",
+        bool unattended = false)
     {
         var arguments = new List<string>
         {
@@ -234,9 +236,21 @@ internal static class Program
 
         if (silent)
         {
-            // Keep Inno's progress window visible while hiding the wizard.
-            // Error messages remain enabled so a blocked update is actionable.
-            arguments.Add("/SILENT");
+            if (unattended)
+            {
+                // Nobody is there to read or close a window. A failure ends
+                // the installer with an exit code instead, and Folio starts
+                // again and reports it.
+                arguments.Add("/VERYSILENT");
+                arguments.Add("/SUPPRESSMSGBOXES");
+            }
+            else
+            {
+                // Keep Inno's progress window visible while hiding the wizard.
+                // Error messages remain enabled so a blocked update is actionable.
+                arguments.Add("/SILENT");
+            }
+
             arguments.Add("/SP-");
             arguments.Add("/NORESTART");
             arguments.Add("/FORCECLOSEAPPLICATIONS");
@@ -587,6 +601,7 @@ internal static class Program
         public string InstallDirectory { get; private init; } = string.Empty;
         public string InstallerLanguage { get; private init; } = string.Empty;
         public bool Silent { get; private init; }
+        public bool Unattended { get; private init; }
         public bool RestartOnly { get; private init; }
 
         public static UpdateOptions Parse(IReadOnlyList<string> args)
@@ -597,6 +612,7 @@ internal static class Program
             string installDirectory = string.Empty;
             string installerLanguage = string.Empty;
             bool silent = false;
+            bool unattended = false;
             bool restartOnly = false;
 
             for (int index = 0; index < args.Count; index++)
@@ -605,6 +621,12 @@ internal static class Program
                 if (string.Equals(arg, "--silent", StringComparison.OrdinalIgnoreCase))
                 {
                     silent = true;
+                    continue;
+                }
+
+                if (string.Equals(arg, "--unattended", StringComparison.OrdinalIgnoreCase))
+                {
+                    unattended = true;
                     continue;
                 }
 
@@ -651,6 +673,7 @@ internal static class Program
                 InstallDirectory = installDirectory,
                 InstallerLanguage = installerLanguage,
                 Silent = silent,
+                Unattended = unattended,
                 RestartOnly = restartOnly
             };
         }

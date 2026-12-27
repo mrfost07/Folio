@@ -4,41 +4,73 @@ using Folio.Services;
 namespace Folio.Tests;
 
 /// <summary>
-/// Pacing rules for the periodic update-check loop. The stakes: a failed
-/// check that paces like a success silences update notices for a day
-/// (deskbox.fun DNS blackouts are the documented field reality); a success
-/// that retries in two hours polls the feed twelve times a day for nothing.
+/// Pacing of the update check. A new release should reach people within
+/// minutes, while a broken one must not download its installer again and again.
 /// </summary>
 public sealed class BackgroundUpdateCheckPolicyTests
 {
-    [Theory]
-    [InlineData(AppUpdateCheckStatus.UpdateAvailable)]
-    [InlineData(AppUpdateCheckStatus.UpToDate)]
-    public void DefinitiveAnswers_WaitAFullDay(AppUpdateCheckStatus status)
+    [Fact]
+    public void NewReleases_AreNoticedWithinMinutes()
     {
-        Assert.True(BackgroundUpdateCheckPolicy.IsDefinitive(status));
-        Assert.Equal(
-            BackgroundUpdateCheckPolicy.DefinitiveAnswerInterval,
-            BackgroundUpdateCheckPolicy.GetDelayUntilNextCheck(status));
+        Assert.InRange(
+            BackgroundUpdateCheckPolicy.CheckInterval,
+            TimeSpan.FromMinutes(5),
+            TimeSpan.FromMinutes(15));
     }
 
     [Theory]
-    [InlineData(AppUpdateCheckStatus.Failed)]
-    [InlineData(AppUpdateCheckStatus.InvalidManifest)]
-    public void OpenQuestions_RetryInTwoHours(AppUpdateCheckStatus status)
+    [InlineData(1, 20)]
+    [InlineData(2, 40)]
+    [InlineData(3, 80)]
+    [InlineData(5, 320)]
+    [InlineData(50, 320)]
+    public void FailedDownloads_AreRetriedLessAndLess(int failures, int expectedMinutes)
     {
-        Assert.False(BackgroundUpdateCheckPolicy.IsDefinitive(status));
         Assert.Equal(
-            BackgroundUpdateCheckPolicy.FailureRetryInterval,
-            BackgroundUpdateCheckPolicy.GetDelayUntilNextCheck(status));
+            TimeSpan.FromMinutes(expectedMinutes),
+            BackgroundUpdateCheckPolicy.GetDownloadRetryDelay(failures));
     }
+}
+
+/// <summary>
+/// Installing closes Folio, so every reason to wait has to hold it back.
+/// </summary>
+public sealed class AutomaticUpdateInstallPolicyTests
+{
+    private const uint Away = AutomaticUpdateInstallPolicy.UserAwayMilliseconds;
 
     [Fact]
-    public void Crash_TakesTheShortRetryPath()
+    public void InstallsOnceNobodyIsUsingThePc()
     {
-        Assert.Equal(
-            BackgroundUpdateCheckPolicy.FailureRetryInterval,
-            BackgroundUpdateCheckPolicy.GetDelayUntilNextCheck(status: null));
+        // Widgets on screen and a pointer left on one do not count as use.
+        var activity = new MemoryCleanupActivitySnapshot(
+            HasVisibleWidgets: true, false, false, false, false,
+            IsFolioForeground: true, IsPointerOverFolio: true);
+
+        Assert.True(AutomaticUpdateInstallPolicy.ShouldInstall(activity, Away, false, false));
+        Assert.False(AutomaticUpdateInstallPolicy.ShouldInstall(activity, Away - 1, false, false));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void WaitsForFullscreenAppsAndFileTransfers(bool fullscreen, bool transferring) =>
+        Assert.False(AutomaticUpdateInstallPolicy.ShouldInstall(default, Away, fullscreen, transferring));
+
+    [Fact]
+    public void WaitsForOpenFolioWindows()
+    {
+        MemoryCleanupActivitySnapshot[] busy =
+        [
+            new() { IsWidgetInteractionActive = true },
+            new() { IsSettingsOpen = true },
+            new() { IsOnboardingOpen = true },
+            new() { IsSearchPopupVisible = true },
+            new() { IsDesktopOrganizationOpen = true }
+        ];
+
+        Assert.All(busy, activity =>
+            Assert.False(AutomaticUpdateInstallPolicy.ShouldInstall(activity, Away, false, false)));
     }
 }
 

@@ -127,7 +127,7 @@ public sealed class InstallerUninstallContractTests
         string installation = ReadRepositoryFile("installer/Folio.Installation.iss");
         string migration = ReadRepositoryFile("installer/Folio.Migration.iss");
 
-        Assert.Contains("PrivilegesRequired=admin", installer, StringComparison.Ordinal);
+        Assert.Contains("PrivilegesRequired=lowest", installer, StringComparison.Ordinal);
         Assert.Contains("PrivilegesRequiredOverridesAllowed=dialog commandline", installer, StringComparison.Ordinal);
         Assert.Contains("UsePreviousPrivileges=yes", installer, StringComparison.Ordinal);
         Assert.Contains("{autoprograms}", installer, StringComparison.Ordinal);

@@ -20,6 +20,13 @@ public sealed class AppUpdateManifest
     public string Arm64Sha256 { get; set; } = string.Empty;
     public long Size { get; set; }
     public long Arm64Size { get; set; }
+    /// <summary>
+    /// Signatures made with Folio's update key, one per installer; see
+    /// <see cref="Services.UpdateSignature"/>. A newer version without a
+    /// valid one is never offered.
+    /// </summary>
+    public string Signature { get; set; } = string.Empty;
+    public string Arm64Signature { get; set; } = string.Empty;
     public string ReleaseNotesUrl { get; set; } = string.Empty;
     public Dictionary<string, string> Summary { get; set; } = [];
     /// <summary>

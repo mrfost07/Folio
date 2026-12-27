@@ -5,8 +5,8 @@
 ; ISCC /DFolioNativeAot=1 /DFolioBundledRuntime=1 /DMyAppReleaseDir=<publish 目录> Folio.arm64.iss
 
 #define MyAppName "Folio"
-#define MyAppVersion "1.5.9"
-#define MyAppVersionInfo "1.5.9.0"
+#define MyAppVersion "1.6.0"
+#define MyAppVersionInfo "1.6.0.0"
 #define MyAppPublisher "Mark Renier B. Fostanes"
 #define MyAppExeName "Folio.exe"
 #define MyAppOutputBaseName "Folio_Setup"
@@ -46,10 +46,10 @@ MinVersion=10.0.19041
 DefaultDirName={code:GetDefaultInstallDir}
 DisableProgramGroupPage=yes
 DisableDirPage=no
-; New installs recommend the machine-wide Program Files location while still
-; allowing an unelevated current-user install. Registered upgrades retain their
-; previous install mode and path.
-PrivilegesRequired=admin
+; New installs recommend the current user, because only those can update
+; themselves without an administrator prompt. Setup still offers all users.
+; Registered upgrades retain their previous install mode and path.
+PrivilegesRequired=lowest
 ; "commandline" lets Folio.Updater pin the install scope with
 ; /CURRENTUSER or /ALLUSERS so its post-install consistency check cannot
 ; disagree with the scope the installer actually used.

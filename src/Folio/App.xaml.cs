@@ -2465,15 +2465,15 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Periodic update-check loop: a definitive answer waits a day, a failed
-    /// or inconclusive check retries in two hours. The wait targets a
-    /// wall-clock deadline and recomputes the remaining delay after every
-    /// wake because timers pause while the system sleeps — a blind
-    /// full-interval delay would silently stretch across suspend.
+    /// Periodic update-check loop, so a new release is noticed within minutes.
+    /// The wait targets a wall-clock deadline and recomputes the remaining
+    /// delay after every wake because timers pause while the system sleeps.
     /// </summary>
     private async Task BackgroundUpdateCheckLoopAsync(TimeSpan initialDelay)
     {
         DateTimeOffset nextCheckAt = DateTimeOffset.Now + initialDelay;
+        DateTimeOffset nextSaveAt = DateTimeOffset.MinValue;
+        string? lastLoggedOutcome = null;
         while (!IsShuttingDown)
         {
             while (!IsShuttingDown)
@@ -2499,29 +2499,38 @@ public partial class App : Application
                 return;
             }
 
-            AppUpdateCheckStatus? status = null;
+            string outcome;
             try
             {
                 var result = await AppUpdateService.CheckForUpdatesAsync();
-                status = result.Status;
-                SettingsService.Settings.LastUpdateCheckAt = DateTimeOffset.Now;
-                SettingsService.SaveDebounced(notifySubscribers: false);
+                DateTimeOffset now = DateTimeOffset.Now;
+                SettingsService.Settings.LastUpdateCheckAt = now;
+                if (now >= nextSaveAt)
+                {
+                    SettingsService.SaveDebounced(notifySubscribers: false);
+                    nextSaveAt = now + BackgroundUpdateCheckPolicy.SaveInterval;
+                }
 
-                if (result.IsUpdateAvailable && result.Manifest is not null)
+                outcome = result switch
                 {
-                    Log($"[Update] New version available: {result.Manifest.Version}");
-                }
-                else if (result.Status == AppUpdateCheckStatus.Failed)
-                {
-                    Log($"[Update] Background check failed: {result.ErrorMessage}");
-                }
+                    { IsUpdateAvailable: true } => $"New version available: {result.Manifest?.Version}",
+                    { Status: AppUpdateCheckStatus.UpToDate } => "Folio is up to date.",
+                    _ => $"Background check failed: {result.ErrorMessage}"
+                };
             }
             catch (Exception ex)
             {
-                Log($"[Update] Background check crashed: {ex}");
+                outcome = $"Background check crashed: {ex}";
             }
 
-            nextCheckAt = DateTimeOffset.Now + BackgroundUpdateCheckPolicy.GetDelayUntilNextCheck(status);
+            // The same answer every ten minutes would fill the log.
+            if (outcome != lastLoggedOutcome)
+            {
+                lastLoggedOutcome = outcome;
+                Log($"[Update] {outcome}");
+            }
+
+            nextCheckAt = DateTimeOffset.Now + BackgroundUpdateCheckPolicy.CheckInterval;
         }
     }
 
@@ -3541,17 +3550,31 @@ public partial class App : Application
     /// Background auto-download (the PowerToys downloadUpdatesAutomatically
     /// flow): after any check that offers an update, download it silently —
     /// never on a metered connection, never twice at once, never when an
-    /// installer is already on disk. The ready-to-install toast follows.
+    /// installer is already on disk. The ready-to-install toast follows, and
+    /// the update installs once nobody is using the PC.
     /// </summary>
     private void MaybeAutoDownloadUpdate(AppUpdateManifest manifest)
     {
         string? readyInstaller = AppUpdateService.LastDownloadedInstallerPath;
+        if (readyInstaller is not null && File.Exists(readyInstaller))
+        {
+            WatchForAutomaticInstall();
+            return;
+        }
+
+        if (_failedUpdateDownload is { } failed &&
+            failed.Version == manifest.Version &&
+            DateTimeOffset.Now < failed.RetryAt)
+        {
+            return;
+        }
+
         if (!UpdateAutoDownloadPolicy.ShouldAutoDownload(
                 SettingsService.Settings.AutoDownloadUpdates,
                 isDirectInstallerDelivery: !DistributionService.IsMicrosoftStore,
                 isMeteredConnection: UpdateNetworkCostPolicy.IsMeteredConnection(),
                 isDownloadInProgress: AppUpdateService.IsDownloadInProgress,
-                hasReadyInstaller: readyInstaller is not null && File.Exists(readyInstaller)))
+                hasReadyInstaller: false))
         {
             return;
         }
@@ -3564,6 +3587,7 @@ public partial class App : Application
                 if (result.Success)
                 {
                     Log($"[Update] Auto-download finished: {manifest.Version}");
+                    _failedUpdateDownload = null;
                     if (UiDispatcherQueue is { } queue)
                     {
                         queue.TryEnqueue(() => SetUpdateReadyToInstallReminder(manifest));
@@ -3572,6 +3596,13 @@ public partial class App : Application
                 else if (result.FailureKind != AppUpdateDownloadFailureKind.Cancelled)
                 {
                     Log($"[Update] Auto-download failed ({result.FailureKind}): {result.ErrorMessage}");
+                    int failures = _failedUpdateDownload is { } previous && previous.Version == manifest.Version
+                        ? previous.Count + 1
+                        : 1;
+                    _failedUpdateDownload = new FailedUpdateDownload(
+                        manifest.Version,
+                        failures,
+                        DateTimeOffset.Now + BackgroundUpdateCheckPolicy.GetDownloadRetryDelay(failures));
                 }
             }
             catch (Exception ex)
@@ -3581,6 +3612,110 @@ public partial class App : Application
         });
     }
 
+    private sealed record FailedUpdateDownload(string Version, int Count, DateTimeOffset RetryAt);
+
+    private volatile FailedUpdateDownload? _failedUpdateDownload;
+    private DispatcherQueueTimer? _automaticUpdateInstallTimer;
+
+    /// <summary>
+    /// The direct update service, when this copy of Folio may install an
+    /// update by itself.
+    /// </summary>
+    private Services.AppUpdateService? GetAutomaticUpdateService() =>
+        SettingsService.Settings.Core.AutoDownloadUpdates &&
+        AppUpdateService is Services.AppUpdateService service &&
+        AppUpdateServiceStatic.IsInstalledForCurrentUserOnly(AppContext.BaseDirectory)
+            ? service
+            : null;
+
+    /// <summary>
+    /// Looks once a minute, only while an update is waiting, for a moment to
+    /// install it. The next update check starts the watch again after a try
+    /// that did not go through.
+    /// </summary>
+    private void WatchForAutomaticInstall()
+    {
+        if (IsShuttingDown ||
+            _automaticUpdateInstallTimer is not null ||
+            GetAutomaticUpdateService()?.HasInstallAttemptsLeft() != true)
+        {
+            return;
+        }
+
+        _automaticUpdateInstallTimer = UiDispatcherQueue.CreateTimer();
+        _automaticUpdateInstallTimer.Interval = TimeSpan.FromMinutes(1);
+        _automaticUpdateInstallTimer.Tick += AutomaticUpdateInstallTimer_Tick;
+        _automaticUpdateInstallTimer.Start();
+    }
+
+    private void StopWatchingForAutomaticInstall()
+    {
+        if (_automaticUpdateInstallTimer is { } timer)
+        {
+            timer.Stop();
+            timer.Tick -= AutomaticUpdateInstallTimer_Tick;
+            _automaticUpdateInstallTimer = null;
+        }
+    }
+
+    private bool IsMomentForAutomaticInstall() =>
+        !IsShuttingDown &&
+        Win32Helper.TryGetLastInputTickCount(out uint lastInputTick) &&
+        AutomaticUpdateInstallPolicy.ShouldInstall(
+            CaptureMemoryCleanupActivity(),
+            unchecked((uint)Environment.TickCount - lastInputTick),
+            Win32Helper.IsFullscreenAppActive(),
+            isTransferringFiles: FileService.TransferSessions.ActiveSessionCount > 0);
+
+    private async void AutomaticUpdateInstallTimer_Tick(DispatcherQueueTimer sender, object args)
+    {
+        try
+        {
+            if (GetAutomaticUpdateService() is not { LastDownloadedInstallerPath: not null } service)
+            {
+                StopWatchingForAutomaticInstall();
+                return;
+            }
+
+            if (!IsMomentForAutomaticInstall())
+            {
+                return;
+            }
+
+            StopWatchingForAutomaticInstall();
+            string? backupPath = _backupRuntime is null
+                ? null
+                : (await _backupRuntime.CreateSnapshotNowAsync()).ArchivePath;
+            if (string.IsNullOrWhiteSpace(backupPath))
+            {
+                Log("[Update] Automatic install postponed: the backup before it failed.");
+                return;
+            }
+
+            // Someone may have come back while the backup ran.
+            if (!IsMomentForAutomaticInstall())
+            {
+                WatchForAutomaticInstall();
+                return;
+            }
+
+            AppUpdateInstallResult result =
+                service.StartUnattendedInstall(LocalizationService.CurrentCultureName);
+            if (!result.Success)
+            {
+                Log($"[Update] Automatic install did not start: {result.ErrorMessage}");
+                return;
+            }
+
+            Log("[Update] Installing the downloaded update while nobody is using the PC.");
+            await ShutdownForUpdateAsync();
+        }
+        catch (Exception ex)
+        {
+            Log($"[Update] Automatic install failed: {ex}");
+        }
+    }
+
     private void SetUpdateReadyToInstallReminder(AppUpdateManifest manifest)
     {
         if (IsShuttingDown)
@@ -3588,6 +3723,7 @@ public partial class App : Application
             return;
         }
 
+        WatchForAutomaticInstall();
         _hasUpdateAvailable = true;
         _availableUpdateVersion = manifest.Version;
         RefreshTrayMenuText();
@@ -3607,7 +3743,11 @@ public partial class App : Application
         }
 
         string title = LocalizationService.T("Tray.UpdateAvailableTitle");
-        string message = LocalizationService.Format("Tray.UpdateDownloadedMessage", manifest.Version);
+        string message = LocalizationService.Format(
+            _automaticUpdateInstallTimer is not null
+                ? "Tray.UpdateInstallsWhenAwayMessage"
+                : "Tray.UpdateDownloadedMessage",
+            manifest.Version);
         var updateNowArguments = new Dictionary<string, string>
         {
             ["type"] = "update",
@@ -3652,6 +3792,15 @@ public partial class App : Application
         // find (relevant once periodic checks exist) may notify again.
         if (_updateNotificationShownVersion == manifest.Version ||
             !SettingsService.Settings.ShowUpdateToastNotification)
+        {
+            return;
+        }
+
+        // The update downloads by itself next, and the notice that it is ready
+        // says everything this one would.
+        if (GetAutomaticUpdateService() is not null &&
+            _failedUpdateDownload is null &&
+            !UpdateNetworkCostPolicy.IsMeteredConnection())
         {
             return;
         }

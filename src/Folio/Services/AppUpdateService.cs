@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Folio.Helpers;
 using Folio.Models;
+using Microsoft.Win32;
 
 namespace Folio.Services;
 
@@ -21,6 +22,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
     private readonly string _manifestUrl;
     private readonly string _githubLatestReleaseApiUrl;
     private readonly string _updateRootPath;
+    private readonly string _updatePublicKey;
 
     // Display-only manifest fetches are static calls (no service instance on
     // surfaces like the release-notes window), so they share one client
@@ -41,7 +43,8 @@ public sealed partial class AppUpdateService : IAppUpdateService
         HttpClient? httpClient = null,
         string? manifestUrl = null,
         string? updateRootPath = null,
-        string? githubLatestReleaseApiUrl = null)
+        string? githubLatestReleaseApiUrl = null,
+        string? updatePublicKey = null)
     {
         _httpClient = httpClient ?? new HttpClient();
         _httpClient.Timeout = TimeSpan.FromSeconds(20);
@@ -57,6 +60,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
         _updateRootPath = string.IsNullOrWhiteSpace(updateRootPath)
             ? FolioDataPathService.Current.UpdatesDirectory
             : updateRootPath;
+        _updatePublicKey = updatePublicKey ?? UpdateSignature.PublicKey;
     }
 
     public AppUpdateCheckResult? LastCheckResult { get; private set; }
@@ -65,18 +69,16 @@ public sealed partial class AppUpdateService : IAppUpdateService
     public event Action<AppUpdateDownloadProgress>? DownloadProgressChanged;
     public event Action<AppUpdateDownloadResult>? DownloadCompleted;
 
-    private string? _lastDownloadedInstallerPath;
-    private string? _lastDownloadedVersion;
+    private DownloadedInstaller? _downloadedInstaller;
     private int _downloadInProgress;
     private volatile bool _installerHelperArmed;
 
-    public string? LastDownloadedInstallerPath => _lastDownloadedInstallerPath;
+    public string? LastDownloadedInstallerPath => _downloadedInstaller?.Path;
     public bool IsDownloadInProgress => Volatile.Read(ref _downloadInProgress) != 0;
 
     public void ClearLastDownloadedInstaller()
     {
-        _lastDownloadedInstallerPath = null;
-        _lastDownloadedVersion = null;
+        _downloadedInstaller = null;
     }
 
     // Retiring a downloaded installer must also reclaim its files: each
@@ -86,10 +88,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
     // fields ever drift; the helper folder is never touched.
     private void TryDeleteRetiredInstallerDirectory()
     {
-        string? retiredPath = _lastDownloadedInstallerPath;
-        string? retiredVersion = _lastDownloadedVersion;
-        if (string.IsNullOrWhiteSpace(retiredPath) ||
-            string.IsNullOrWhiteSpace(retiredVersion))
+        if (_downloadedInstaller is not { } retired)
         {
             return;
         }
@@ -98,9 +97,9 @@ public sealed partial class AppUpdateService : IAppUpdateService
         {
             string expectedDirectory = Path.Combine(
                 _updateRootPath,
-                SanitizePathSegment(retiredVersion));
+                SanitizePathSegment(retired.Version));
             if (!string.Equals(
-                    Path.GetDirectoryName(retiredPath),
+                    Path.GetDirectoryName(retired.Path),
                     expectedDirectory,
                     StringComparison.OrdinalIgnoreCase) ||
                 !Directory.Exists(expectedDirectory))
@@ -120,10 +119,11 @@ public sealed partial class AppUpdateService : IAppUpdateService
     // One successful update leaves its installer directory behind: the
     // process that downloaded it exits for the install, and the next process
     // starts with empty download fields, so the in-session retirement above
-    // never fires for it. Sweep the updates root at startup: keep only the
+    // never fires for it. Sweep the updates root at startup: keep the
     // running version's directory (still a retry source until the first
-    // check retires it), the updater helper, the offline release-notes
-    // cache, and the current version's installer log.
+    // check retires it), a newer version that is waiting to install, the
+    // updater helper, the offline release-notes cache, and the current
+    // version's installer log.
     public void PruneStaleInstallerDirectories()
     {
         if (!Directory.Exists(_updateRootPath))
@@ -138,6 +138,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
             {
                 string name = Path.GetFileName(directory);
                 if (string.Equals(name, currentSegment, StringComparison.OrdinalIgnoreCase) ||
+                    IsRemoteVersionNewer(GetCurrentAppVersion(), name) ||
                     string.Equals(name, "helper", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(name, "release-notes", StringComparison.OrdinalIgnoreCase))
                 {
@@ -238,15 +239,37 @@ public sealed partial class AppUpdateService : IAppUpdateService
                     "The update manifest is missing installer metadata for this processor architecture.");
             }
 
-            return IsRemoteVersionNewer(currentVersion, manifest.Version)
-                ? new AppUpdateCheckResult(AppUpdateCheckStatus.UpdateAvailable, currentVersion, manifest)
-                : new AppUpdateCheckResult(AppUpdateCheckStatus.UpToDate, currentVersion, manifest);
+            return CreateCheckResult(currentVersion, manifest);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or IOException)
         {
             return new AppUpdateCheckResult(AppUpdateCheckStatus.Failed, currentVersion, errorMessage: ex.Message);
         }
     }
+
+    private AppUpdateCheckResult CreateCheckResult(string currentVersion, AppUpdateManifest manifest)
+    {
+        if (!IsRemoteVersionNewer(currentVersion, manifest.Version))
+        {
+            return new AppUpdateCheckResult(AppUpdateCheckStatus.UpToDate, currentVersion, manifest);
+        }
+
+        return HasValidSignature(manifest)
+            ? new AppUpdateCheckResult(AppUpdateCheckStatus.UpdateAvailable, currentVersion, manifest)
+            : new AppUpdateCheckResult(
+                AppUpdateCheckStatus.InvalidManifest,
+                currentVersion,
+                manifest,
+                $"Version {manifest.Version} is not signed with Folio's update key.");
+    }
+
+    private bool HasValidSignature(AppUpdateManifest manifest) =>
+        UpdateSignature.IsValid(
+            manifest.Version,
+            CurrentInstallerArchitectureSuffix,
+            NormalizeSha256(manifest.Sha256),
+            manifest.Signature,
+            _updatePublicKey);
 
     private async Task<AppUpdateCheckResult> CheckGitHubLatestReleaseForUpdatesAsync(string currentVersion, CancellationToken cancellationToken)
     {
@@ -270,9 +293,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
                     "The GitHub release metadata is missing required fields.");
             }
 
-            return IsRemoteVersionNewer(currentVersion, manifest.Version)
-                ? new AppUpdateCheckResult(AppUpdateCheckStatus.UpdateAvailable, currentVersion, manifest)
-                : new AppUpdateCheckResult(AppUpdateCheckStatus.UpToDate, currentVersion, manifest);
+            return CreateCheckResult(currentVersion, manifest);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or IOException)
         {
@@ -321,8 +342,10 @@ public sealed partial class AppUpdateService : IAppUpdateService
 
         if (result.Success && !string.IsNullOrWhiteSpace(result.FilePath))
         {
-            _lastDownloadedInstallerPath = result.FilePath;
-            _lastDownloadedVersion = manifest.Version;
+            _downloadedInstaller = new DownloadedInstaller(
+                result.FilePath,
+                manifest.Version,
+                NormalizeSha256(manifest.Sha256));
         }
 
         DownloadCompleted?.Invoke(result);
@@ -361,6 +384,15 @@ public sealed partial class AppUpdateService : IAppUpdateService
                 "The installer architecture does not match this Folio process.");
         }
 
+        // Checked again here because the settings window is a separate process
+        // and sends the manifest back.
+        if (!HasValidSignature(manifest))
+        {
+            return AppUpdateDownloadResult.Failed(
+                AppUpdateDownloadFailureKind.InvalidManifest,
+                $"Version {manifest.Version} is not signed with Folio's update key.");
+        }
+
         string targetDirectory = Path.Combine(_updateRootPath, SanitizePathSegment(manifest.Version));
         string fileName = GetInstallerFileName(downloadUri, manifest.Version);
         string targetPath = Path.Combine(targetDirectory, fileName);
@@ -369,6 +401,14 @@ public sealed partial class AppUpdateService : IAppUpdateService
         try
         {
             Directory.CreateDirectory(targetDirectory);
+
+            // Folio restarted before this version was installed.
+            string expectedSha256 = NormalizeSha256(manifest.Sha256);
+            if (await Task.Run(() => HasSha256(targetPath, expectedSha256), cancellationToken))
+            {
+                return AppUpdateDownloadResult.Completed(targetPath);
+            }
+
             if (File.Exists(tempPath))
             {
                 File.Delete(tempPath);
@@ -412,7 +452,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
                 actualSha256 = Convert.ToHexString(hash.GetHashAndReset());
             }
 
-            if (!string.Equals(actualSha256, NormalizeSha256(manifest.Sha256), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
             {
                 TryDelete(tempPath);
                 return AppUpdateDownloadResult.Failed(AppUpdateDownloadFailureKind.HashMismatch);
@@ -439,10 +479,123 @@ public sealed partial class AppUpdateService : IAppUpdateService
         }
     }
 
+    private static bool HasSha256(string path, string sha256)
+    {
+        try
+        {
+            using FileStream file = File.OpenRead(path);
+            return Convert.ToHexString(SHA256.HashData(file)) == sha256;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public AppUpdateInstallResult StartInstallerHelper(
         string installerPath,
         bool silent = true,
-        string? appCultureName = null)
+        string? appCultureName = null) =>
+        StartInstallerHelper(installerPath, silent, appCultureName, unattended: false);
+
+    /// <summary>
+    /// Installs the downloaded update without any window. The caller decides
+    /// that nobody is using the PC; see <see cref="AutomaticUpdateInstallPolicy"/>.
+    /// </summary>
+    internal AppUpdateInstallResult StartUnattendedInstall(string? appCultureName)
+    {
+        if (_downloadedInstaller is not { } installer)
+        {
+            return AppUpdateInstallResult.Failed("No update has been downloaded.");
+        }
+
+        return TryRecordInstallAttempt(installer.Version)
+            ? StartInstallerHelper(installer.Path, silent: true, appCultureName, unattended: true)
+            : AppUpdateInstallResult.Failed("The attempt could not be recorded.");
+    }
+
+    /// <summary>
+    /// Windows only lets an update install silently when Folio was installed
+    /// for this user alone. Folio installed for everyone needs administrator
+    /// permission, so that update waits for a click. A development build is
+    /// not registered and is never replaced.
+    /// </summary>
+    internal static bool IsInstalledForCurrentUserOnly(string installDirectory)
+    {
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(@"Software\Folio\DirectInstall");
+            return key?.GetValue("InstallLocation") is string location &&
+                !string.IsNullOrWhiteSpace(location) &&
+                string.Equals(
+                    key.GetValue("InstallScope") as string,
+                    "current-user",
+                    StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(location)),
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(installDirectory)),
+                    StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        {
+            return false;
+        }
+    }
+
+    private string InstallAttemptsPath => Path.Combine(_updateRootPath, "install-attempts.txt");
+
+    internal bool HasInstallAttemptsLeft() =>
+        _downloadedInstaller is { } installer &&
+        ReadInstallAttempts(installer.Version) < AutomaticUpdateInstallPolicy.MaximumAttempts;
+
+    private int ReadInstallAttempts(string version)
+    {
+        try
+        {
+            string[] parts = File.Exists(InstallAttemptsPath)
+                ? File.ReadAllText(InstallAttemptsPath).Split(' ')
+                : [];
+            return parts.Length == 2 &&
+                parts[0] == version &&
+                int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int attempts)
+                    ? attempts
+                    : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Unknown counts as used up: guessing zero could repeat a failing
+            // install without end.
+            return AutomaticUpdateInstallPolicy.MaximumAttempts;
+        }
+    }
+
+    private bool TryRecordInstallAttempt(string version)
+    {
+        int attempts = ReadInstallAttempts(version);
+        if (attempts >= AutomaticUpdateInstallPolicy.MaximumAttempts)
+        {
+            return false;
+        }
+
+        try
+        {
+            File.WriteAllText(
+                InstallAttemptsPath,
+                string.Create(CultureInfo.InvariantCulture, $"{version} {attempts + 1}"));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            App.Log($"[Update] Could not record the install attempt: {ex.Message}");
+            return false;
+        }
+    }
+
+    private AppUpdateInstallResult StartInstallerHelper(
+        string installerPath,
+        bool silent,
+        string? appCultureName,
+        bool unattended)
     {
         if (string.IsNullOrWhiteSpace(installerPath) || !File.Exists(installerPath))
         {
@@ -466,6 +619,21 @@ public sealed partial class AppUpdateService : IAppUpdateService
             App.Log($"[Update] Rejected installer outside the managed update root: {installerPath}");
             return AppUpdateInstallResult.Failed(
                 "The installer path is not inside Folio's managed update directory.");
+        }
+
+        // The download was verified, but it may have waited on disk for days.
+        // Only the exact file whose signature was checked may run.
+        if (_downloadedInstaller is not { } verified ||
+            !string.Equals(
+                Path.GetFullPath(verified.Path),
+                resolvedInstaller,
+                StringComparison.OrdinalIgnoreCase) ||
+            !HasSha256(resolvedInstaller, verified.Sha256))
+        {
+            App.Log("[Update] Rejected an installer that is not the verified download.");
+            ClearLastDownloadedInstaller();
+            return AppUpdateInstallResult.Failed(
+                "The downloaded installer has changed. Check for updates to download it again.");
         }
 
         // From here to process exit this app hands the installer over to the
@@ -511,6 +679,11 @@ public sealed partial class AppUpdateService : IAppUpdateService
             if (silent)
             {
                 startInfo.ArgumentList.Add("--silent");
+                if (unattended)
+                {
+                    startInfo.ArgumentList.Add("--unattended");
+                }
+
                 // The silent update's installer language follows the language
                 // the app is currently showing, so a user running DeskBox in
                 // English never gets the Chinese progress page replayed from
@@ -830,6 +1003,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
         manifest.DownloadUrl = manifest.Arm64DownloadUrl;
         manifest.Sha256 = manifest.Arm64Sha256;
         manifest.Size = manifest.Arm64Size;
+        manifest.Signature = manifest.Arm64Signature;
         return IsInstallerDownloadCompatibleWithArchitecture(
             manifest.DownloadUrl,
             architectureSuffix);
@@ -855,7 +1029,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
         {
             var shaAsset = release.Assets.FirstOrDefault(asset =>
                 string.Equals(asset.Name, installerAsset.Name + ".sha256", StringComparison.OrdinalIgnoreCase));
-            sha256 = await DownloadSha256FromAssetAsync(shaAsset, cancellationToken);
+            sha256 = ExtractSha256FromText(await DownloadTextAssetAsync(shaAsset, cancellationToken));
         }
 
         if (string.IsNullOrWhiteSpace(sha256))
@@ -874,6 +1048,10 @@ public sealed partial class AppUpdateService : IAppUpdateService
             MirrorUrl = DefaultManualDownloadUrl,
             Sha256 = sha256,
             Size = Math.Max(0, installerAsset.Size),
+            Signature = await DownloadTextAssetAsync(
+                release.Assets.FirstOrDefault(asset =>
+                    string.Equals(asset.Name, installerAsset.Name + ".sig", StringComparison.OrdinalIgnoreCase)),
+                cancellationToken),
             ReleaseNotesUrl = release.HtmlUrl,
             ReleaseNotes = string.IsNullOrWhiteSpace(release.Body)
                 ? []
@@ -885,17 +1063,16 @@ public sealed partial class AppUpdateService : IAppUpdateService
         };
     }
 
-    private async Task<string> DownloadSha256FromAssetAsync(GitHubReleaseAsset? shaAsset, CancellationToken cancellationToken)
+    private async Task<string> DownloadTextAssetAsync(GitHubReleaseAsset? asset, CancellationToken cancellationToken)
     {
-        if (shaAsset is null || string.IsNullOrWhiteSpace(shaAsset.BrowserDownloadUrl))
+        if (asset is null || string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl))
         {
             return string.Empty;
         }
 
-        using var response = await _httpClient.GetAsync(shaAsset.BrowserDownloadUrl, cancellationToken);
+        using var response = await _httpClient.GetAsync(asset.BrowserDownloadUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
-        string content = await response.Content.ReadAsStringAsync(cancellationToken);
-        return ExtractSha256FromText(content);
+        return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
     private AppUpdateCheckResult SetLastCheckResult(AppUpdateCheckResult result)
@@ -910,7 +1087,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
         // must keep it — that is exactly the downloaded-but-not-yet-
         // installed state the 24h loop would otherwise strand.
         if (result.IsUpdateAvailable && result.Manifest is { } offered &&
-            !string.Equals(offered.Version, _lastDownloadedVersion, StringComparison.Ordinal))
+            !string.Equals(offered.Version, _downloadedInstaller?.Version, StringComparison.Ordinal))
         {
             if (!_installerHelperArmed)
             {
@@ -919,7 +1096,7 @@ public sealed partial class AppUpdateService : IAppUpdateService
 
             ClearLastDownloadedInstaller();
         }
-        else if (result.Status == AppUpdateCheckStatus.UpToDate && _lastDownloadedInstallerPath is not null)
+        else if (result.Status == AppUpdateCheckStatus.UpToDate && _downloadedInstaller is not null)
         {
             if (!_installerHelperArmed)
             {
@@ -1068,6 +1245,9 @@ public sealed partial class AppUpdateService : IAppUpdateService
         {
         }
     }
+
+    /// <summary>The installer on disk whose signature and hash were verified.</summary>
+    private sealed record DownloadedInstaller(string Path, string Version, string Sha256);
 
     private sealed class GitHubReleaseResponse
     {
