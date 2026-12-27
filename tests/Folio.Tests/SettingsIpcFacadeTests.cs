@@ -741,6 +741,10 @@ public sealed class SettingsIpcFacadeTests : IDisposable
 
         public void ShowOnboarding(bool resumeProgress = false) => OnboardingShown = true;
 
+        public bool WhatsNewShown { get; private set; }
+
+        public void ShowWhatsNew() => WhatsNewShown = true;
+
         public void ShowDesktopOrganizationWindow(nint ownerWindowHandle = 0) =>
             DesktopOrgOwnerHwnd = ownerWindowHandle;
 
@@ -958,6 +962,15 @@ public sealed class SettingsIpcFacadeTests : IDisposable
                 await Task.Delay(50);
             }
             Assert.True(loop.AppActions.OnboardingShown);
+
+            remote.ShowWhatsNew();
+            var whatsNewDeadline = System.Diagnostics.Stopwatch.StartNew();
+            while (!loop.AppActions.WhatsNewShown &&
+                   whatsNewDeadline.ElapsedMilliseconds < 5000)
+            {
+                await Task.Delay(50);
+            }
+            Assert.True(loop.AppActions.WhatsNewShown);
 
             remote.ShowDesktopOrganizationWindow(0x42);
             // Fire-and-forget since the window build must not block the host

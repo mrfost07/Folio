@@ -1,13 +1,17 @@
-namespace Folio.Services;
+﻿namespace Folio.Services;
 
 /// <summary>
-/// When a downloaded update may install without a click. Installing closes the
-/// widgets for a moment, so it waits until nobody is there to be interrupted
-/// and nothing Folio is doing would be cut off.
+/// When a downloaded update may announce itself and install. Installing closes
+/// the widgets for a moment, so it never cuts off something Folio is doing and
+/// never appears over a full-screen app.
 /// </summary>
 internal static class AutomaticUpdateInstallPolicy
 {
-    internal const uint UserAwayMilliseconds = 5 * 60_000;
+    /// <summary>Time to read the notice, or to choose Later, before Folio restarts.</summary>
+    internal static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long Later, or a try that did not start, puts the update off.</summary>
+    internal static readonly TimeSpan PostponeDuration = TimeSpan.FromHours(1);
 
     /// <summary>
     /// A version that keeps failing is left to the person, who can start it
@@ -17,10 +21,8 @@ internal static class AutomaticUpdateInstallPolicy
 
     public static bool ShouldInstall(
         MemoryCleanupActivitySnapshot activity,
-        uint millisecondsSinceLastInput,
         bool isFullscreenAppActive,
         bool isTransferringFiles) =>
-        millisecondsSinceLastInput >= UserAwayMilliseconds &&
         !isFullscreenAppActive &&
         !isTransferringFiles &&
         !activity.IsWidgetInteractionActive &&

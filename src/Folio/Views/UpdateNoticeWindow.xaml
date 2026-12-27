@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Folio.Views.UpdateNoticeWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid
+        x:Name="RootGrid"
+        Padding="16,14"
+        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+        ColumnSpacing="12"
+        RowSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Image
+            Width="32"
+            Height="32"
+            VerticalAlignment="Center"
+            Source="ms-appx:///Assets/Store/Square150x150Logo.png" />
+        <StackPanel
+            Grid.Column="1"
+            VerticalAlignment="Center"
+            Spacing="2">
+            <TextBlock
+                x:Name="TitleText"
+                FontSize="14"
+                FontWeight="SemiBold"
+                TextWrapping="Wrap" />
+            <TextBlock
+                x:Name="DetailText"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel
+            Grid.Row="1"
+            Grid.ColumnSpan="2"
+            HorizontalAlignment="Right"
+            Orientation="Horizontal"
+            Spacing="8">
+            <Button
+                x:Name="LaterButton"
+                MinWidth="84"
+                Click="LaterButton_Click" />
+            <Button
+                x:Name="InstallButton"
+                MinWidth="84"
+                Click="InstallButton_Click"
+                Style="{StaticResource AccentButtonStyle}" />
+        </StackPanel>
+    </Grid>
+</Window>

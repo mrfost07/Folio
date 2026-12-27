@@ -39,6 +39,9 @@ public interface ISettingsAppActions
 
     void ShowOnboarding(bool resumeProgress = false);
 
+    /// <summary>Opens the news of the running version.</summary>
+    void ShowWhatsNew();
+
     void ShowDesktopOrganizationWindow(nint ownerWindowHandle = 0);
 
     void OpenReleaseNotesWindow(

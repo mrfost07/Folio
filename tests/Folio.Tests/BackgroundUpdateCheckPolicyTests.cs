@@ -37,25 +37,21 @@ public sealed class BackgroundUpdateCheckPolicyTests
 /// </summary>
 public sealed class AutomaticUpdateInstallPolicyTests
 {
-    private const uint Away = AutomaticUpdateInstallPolicy.UserAwayMilliseconds;
-
     [Fact]
-    public void InstallsOnceNobodyIsUsingThePc()
+    public void InstallsWhileWidgetsAreOnScreen()
     {
-        // Widgets on screen and a pointer left on one do not count as use.
         var activity = new MemoryCleanupActivitySnapshot(
             HasVisibleWidgets: true, false, false, false, false,
             IsFolioForeground: true, IsPointerOverFolio: true);
 
-        Assert.True(AutomaticUpdateInstallPolicy.ShouldInstall(activity, Away, false, false));
-        Assert.False(AutomaticUpdateInstallPolicy.ShouldInstall(activity, Away - 1, false, false));
+        Assert.True(AutomaticUpdateInstallPolicy.ShouldInstall(activity, false, false));
     }
 
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
     public void WaitsForFullscreenAppsAndFileTransfers(bool fullscreen, bool transferring) =>
-        Assert.False(AutomaticUpdateInstallPolicy.ShouldInstall(default, Away, fullscreen, transferring));
+        Assert.False(AutomaticUpdateInstallPolicy.ShouldInstall(default, fullscreen, transferring));
 
     [Fact]
     public void WaitsForOpenFolioWindows()
@@ -70,7 +66,7 @@ public sealed class AutomaticUpdateInstallPolicyTests
         ];
 
         Assert.All(busy, activity =>
-            Assert.False(AutomaticUpdateInstallPolicy.ShouldInstall(activity, Away, false, false)));
+            Assert.False(AutomaticUpdateInstallPolicy.ShouldInstall(activity, false, false)));
     }
 }
 

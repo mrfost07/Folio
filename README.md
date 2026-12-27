@@ -11,7 +11,7 @@
 > External pull requests are not being merged at this time — bug reports, ideas, and discussions are very welcome via Issues / Discussions. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [![CI](https://github.com/mrfost07/Folio/actions/workflows/ci.yml/badge.svg)](https://github.com/mrfost07/Folio/actions/workflows/ci.yml)
-[![Release 1.6.0](https://img.shields.io/badge/release-1.6.0-2563EB.svg)](https://github.com/mrfost07/Folio/releases/tag/v1.6.0)
+[![Release 1.6.1](https://img.shields.io/badge/release-1.6.1-2563EB.svg)](https://github.com/mrfost07/Folio/releases/tag/v1.6.1)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11-0078D4.svg)](#system-requirements)
 [![x64 and ARM64](https://img.shields.io/badge/architecture-x64%20%7C%20ARM64-5C2D91.svg)](#download)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
@@ -54,10 +54,10 @@ All thirteen selectable languages share the same resource-key and formatting-pla
 
 ## Download
 
-Download Folio 1.6.0 from [GitHub Releases](https://github.com/mrfost07/Folio/releases/tag/v1.6.0):
+Download Folio 1.6.1 from [GitHub Releases](https://github.com/mrfost07/Folio/releases/tag/v1.6.1):
 
-- [Folio 1.6.0 for x64](https://github.com/mrfost07/Folio/releases/download/v1.6.0/Folio_Setup_1.6.0_x64.exe), recommended for most Intel and AMD PCs.
-- [Folio 1.6.0 for ARM64](https://github.com/mrfost07/Folio/releases/download/v1.6.0/Folio_Setup_1.6.0_arm64.exe), recommended for Snapdragon, Surface Pro X, and other Windows on ARM PCs.
+- [Folio 1.6.1 for x64](https://github.com/mrfost07/Folio/releases/download/v1.6.1/Folio_Setup_1.6.1_x64.exe), recommended for most Intel and AMD PCs.
+- [Folio 1.6.1 for ARM64](https://github.com/mrfost07/Folio/releases/download/v1.6.1/Folio_Setup_1.6.1_arm64.exe), recommended for Snapdragon, Surface Pro X, and other Windows on ARM PCs.
 
 Both packages are Full Native AOT builds with the matching private Windows App Runtime 2.5.1, so they can install offline without downloading a separate .NET 10 or Windows App Runtime package.
 
@@ -137,17 +137,25 @@ Every release publishes a matching `.sha256` sidecar for each installer. Code si
 
 ### Updates, backup, and diagnostics
 
-- Folio notices a new version within minutes, downloads it in the background, and installs it while you are away from the PC. Turn off **Settings → About → Install updates automatically** to choose the time yourself.
+- Folio notices a new version within minutes, downloads it in the background, shows a short notice, then installs it and restarts. Choose **Later** to wait an hour, or turn off **Updates → Automatic updates** in Settings to choose the time yourself.
 - Only updates signed with Folio's own update key are offered or installed. Upgrades reuse and lock the existing installation path instead of creating a second copy.
 - Back up and restore settings locally, or back up todos, quick captures, and widget styles to your own WebDAV server on a schedule; passwords live in Windows Credential Manager, each data domain toggles independently, and remote snapshots can be browsed and restored in merge or snapshot-faithful mode.
 - Export a privacy-filtered diagnostics package for troubleshooting.
 - Recover settings from resilient snapshots, flush pending changes during shutdown, and report save failures instead of silently reverting to defaults.
 
+## What's new in 1.6.1
+
+- **Updates install within minutes**, after a notice with a 20-second countdown.
+- **An Updates button in Settings** with the version, the automatic setting, and the news.
+- **A What's new screen** with pictures after every update.
+
+See the [1.6.1 release notes](docs/releases/v1.6.1.md).
+
 ## What's new in 1.6.0
 
 - **Items stay in place.** A widget shows the file, folder, or app itself. Nothing is copied, and its path does not change.
 - **Hide desktop icons** from the tray menu. File Explorer still lists the files.
-- **Automatic, signed updates** that install while you are away.
+- **Automatic, signed updates** in the background.
 - **Lower memory use** while Folio is idle.
 
 Read the complete [changelog](CHANGELOG.md) or the [1.6.0 release notes](docs/releases/v1.6.0.md).
@@ -284,8 +292,8 @@ ISCC.exe /DFolioNativeAot=1 /DFolioBundledRuntime=1 /DMyAppReleaseDir=..\.artifa
 Expected outputs:
 
 ```text
-Output\Folio_Setup_1.6.0_x64.exe
-Output\Folio_Setup_1.6.0_arm64.exe
+Output\Folio_Setup_1.6.1_x64.exe
+Output\Folio_Setup_1.6.1_arm64.exe
 ```
 
 See [Publishing a release](docs/publishing.md) for the build on GitHub and the update signature.

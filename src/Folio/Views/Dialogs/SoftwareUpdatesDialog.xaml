@@ -1,0 +1,77 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="Folio.Views.Dialogs.SoftwareUpdatesDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:svc="using:Folio.Services"
+    CornerRadius="14">
+
+    <StackPanel Width="400" Spacing="16">
+        <Grid>
+            <TextBlock
+                x:Name="HeadingText"
+                AutomationProperties.HeadingLevel="Level1"
+                FontSize="20"
+                FontWeight="SemiBold"
+                VerticalAlignment="Center" />
+            <Button
+                x:Name="DismissButton"
+                Width="34"
+                Height="34"
+                Padding="0"
+                HorizontalAlignment="Right"
+                Click="DismissButton_Click"
+                CornerRadius="17">
+                <FontIcon FontSize="12" Glyph="&#xE711;" />
+            </Button>
+        </Grid>
+
+        <StackPanel Spacing="4">
+            <TextBlock x:Name="VersionText" FontWeight="SemiBold" />
+            <TextBlock
+                x:Name="StatusText"
+                AutomationProperties.LiveSetting="Polite"
+                FontSize="13"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+            <ProgressBar x:Name="DownloadProgress" Margin="0,8,0,0" Visibility="Collapsed" />
+        </StackPanel>
+
+        <StackPanel x:Name="AutomaticPanel" Spacing="16">
+            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="AutomaticText" FontWeight="SemiBold" />
+                    <TextBlock
+                        x:Name="AutomaticDetailText"
+                        FontSize="13"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch svc:Localized.AutomationNameKey="Settings.Updates.Automatic"
+                    x:Name="AutomaticSwitch"
+                    Grid.Column="1"
+                    MinWidth="0"
+                    VerticalAlignment="Center"
+                    OffContent=""
+                    OnContent=""
+                    Toggled="AutomaticSwitch_Toggled" />
+            </Grid>
+        </StackPanel>
+
+        <StackPanel Margin="-12,0,0,0" Orientation="Horizontal" Spacing="4">
+            <HyperlinkButton x:Name="FeatureTourButton" Click="FeatureTourButton_Click" />
+            <HyperlinkButton x:Name="WhatsNewButton" Click="WhatsNewButton_Click" />
+        </StackPanel>
+
+        <Button
+            x:Name="ActionButton"
+            HorizontalAlignment="Right"
+            Click="ActionButton_Click"
+            Style="{StaticResource AccentButtonStyle}" />
+    </StackPanel>
+</ContentDialog>

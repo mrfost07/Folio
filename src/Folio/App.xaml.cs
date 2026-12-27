@@ -211,6 +211,7 @@ public partial class App : Application
     private string? _updateNotificationShownVersion;
     private string? _updateReadyNotificationShownVersion;
     private ReleaseNotesWindow? _appReleaseNotesWindow;
+    private WhatsNewWindow? _whatsNewWindow;
     private DateTimeOffset _lastSettingsPersistenceNotificationAt = DateTimeOffset.MinValue;
     private string _availableUpdateVersion = string.Empty;
     private int _externalStateRecoveryScheduled;
@@ -2563,7 +2564,8 @@ public partial class App : Application
                     SettingsService.Settings.LastRunVersion,
                     currentVersion))
             {
-                OpenAppReleaseNotesWindow(currentVersion);
+                // Folio may have updated itself while someone is typing.
+                ShowWhatsNew(activate: isInteractiveActivation);
             }
         }
         catch (Exception ex)
@@ -2574,6 +2576,41 @@ public partial class App : Application
         {
             SettingsService.Settings.LastRunVersion = currentVersion;
             SettingsService.SaveDebounced(notifySubscribers: false);
+        }
+    }
+
+    internal void ShowWhatsNew(bool activate = true)
+    {
+        if (IsShuttingDown)
+        {
+            return;
+        }
+
+        string currentVersion = AppUpdateServiceStatic.GetCurrentAppVersion();
+        if (!WhatsNewContent.Describes(currentVersion))
+        {
+            OpenAppReleaseNotesWindow(currentVersion);
+            return;
+        }
+
+        try
+        {
+            if (_whatsNewWindow is null)
+            {
+                var window = new WhatsNewWindow(
+                    ThemeService,
+                    LocalizationService,
+                    section => ShowSettings(section),
+                    () => OpenAppReleaseNotesWindow(currentVersion));
+                window.Closed += (_, _) => _whatsNewWindow = null;
+                _whatsNewWindow = window;
+            }
+
+            _whatsNewWindow.ShowWindow(activate);
+        }
+        catch (Exception ex)
+        {
+            Log($"[Update] Failed to open the What's new window: {ex}");
         }
     }
 
@@ -3550,8 +3587,8 @@ public partial class App : Application
     /// Background auto-download (the PowerToys downloadUpdatesAutomatically
     /// flow): after any check that offers an update, download it silently —
     /// never on a metered connection, never twice at once, never when an
-    /// installer is already on disk. The ready-to-install toast follows, and
-    /// the update installs once nobody is using the PC.
+    /// installer is already on disk. A short notice follows, and the update
+    /// installs; where Windows needs permission, a toast asks for a click.
     /// </summary>
     private void MaybeAutoDownloadUpdate(AppUpdateManifest manifest)
     {
@@ -3616,6 +3653,8 @@ public partial class App : Application
 
     private volatile FailedUpdateDownload? _failedUpdateDownload;
     private DispatcherQueueTimer? _automaticUpdateInstallTimer;
+    private DateTimeOffset _automaticUpdatePostponedUntil;
+    private UpdateNoticeWindow? _updateNoticeWindow;
 
     /// <summary>
     /// The direct update service, when this copy of Folio may install an
@@ -3629,9 +3668,9 @@ public partial class App : Application
             : null;
 
     /// <summary>
-    /// Looks once a minute, only while an update is waiting, for a moment to
-    /// install it. The next update check starts the watch again after a try
-    /// that did not go through.
+    /// Looks every few seconds, only while an update is waiting, for a moment
+    /// to announce and install it. The next update check starts the watch
+    /// again after a try that did not go through.
     /// </summary>
     private void WatchForAutomaticInstall()
     {
@@ -3643,13 +3682,14 @@ public partial class App : Application
         }
 
         _automaticUpdateInstallTimer = UiDispatcherQueue.CreateTimer();
-        _automaticUpdateInstallTimer.Interval = TimeSpan.FromMinutes(1);
+        _automaticUpdateInstallTimer.Interval = TimeSpan.FromSeconds(5);
         _automaticUpdateInstallTimer.Tick += AutomaticUpdateInstallTimer_Tick;
         _automaticUpdateInstallTimer.Start();
     }
 
     private void StopWatchingForAutomaticInstall()
     {
+        _updateNoticeWindow?.Dismiss();
         if (_automaticUpdateInstallTimer is { } timer)
         {
             timer.Stop();
@@ -3660,18 +3700,16 @@ public partial class App : Application
 
     private bool IsMomentForAutomaticInstall() =>
         !IsShuttingDown &&
-        Win32Helper.TryGetLastInputTickCount(out uint lastInputTick) &&
         AutomaticUpdateInstallPolicy.ShouldInstall(
             CaptureMemoryCleanupActivity(),
-            unchecked((uint)Environment.TickCount - lastInputTick),
             Win32Helper.IsFullscreenAppActive(),
             isTransferringFiles: FileService.TransferSessions.ActiveSessionCount > 0);
 
-    private async void AutomaticUpdateInstallTimer_Tick(DispatcherQueueTimer sender, object args)
+    private void AutomaticUpdateInstallTimer_Tick(DispatcherQueueTimer sender, object args)
     {
         try
         {
-            if (GetAutomaticUpdateService() is not { LastDownloadedInstallerPath: not null } service)
+            if (GetAutomaticUpdateService() is not { LastDownloadedInstallerPath: not null })
             {
                 StopWatchingForAutomaticInstall();
                 return;
@@ -3679,10 +3717,61 @@ public partial class App : Application
 
             if (!IsMomentForAutomaticInstall())
             {
+                // A game or Settings opened during the countdown: ask again later.
+                _updateNoticeWindow?.Dismiss();
                 return;
             }
 
-            StopWatchingForAutomaticInstall();
+            if (_updateNoticeWindow is null && DateTimeOffset.Now >= _automaticUpdatePostponedUntil)
+            {
+                ShowUpdateNotice();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"[Update] The update notice failed: {ex}");
+            PostponeAutomaticInstall();
+        }
+    }
+
+    private void ShowUpdateNotice()
+    {
+        var notice = new UpdateNoticeWindow(
+            _availableUpdateVersion ?? string.Empty,
+            AutomaticUpdateInstallPolicy.NoticeDuration,
+            ThemeService,
+            LocalizationService);
+        notice.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_updateNoticeWindow, notice))
+            {
+                _updateNoticeWindow = null;
+            }
+        };
+        notice.Finished += choice =>
+        {
+            if (choice == UpdateNoticeChoice.Later)
+            {
+                Log("[Update] The update was put off for an hour.");
+                PostponeAutomaticInstall();
+                return;
+            }
+
+            _ = InstallUpdateAutomaticallyAsync(isRequested: choice == UpdateNoticeChoice.InstallNow);
+        };
+        _updateNoticeWindow = notice;
+        Log($"[Update] Announced the install of {_availableUpdateVersion}.");
+    }
+
+    private void PostponeAutomaticInstall() =>
+        _automaticUpdatePostponedUntil = DateTimeOffset.Now + AutomaticUpdateInstallPolicy.PostponeDuration;
+
+    private async Task InstallUpdateAutomaticallyAsync(bool isRequested)
+    {
+        // Every path that returns below leaves the update waiting for an hour.
+        PostponeAutomaticInstall();
+        try
+        {
             string? backupPath = _backupRuntime is null
                 ? null
                 : (await _backupRuntime.CreateSnapshotNowAsync()).ArchivePath;
@@ -3692,10 +3781,20 @@ public partial class App : Application
                 return;
             }
 
-            // Someone may have come back while the backup ran.
-            if (!IsMomentForAutomaticInstall())
+            // Something may have started while the backup ran.
+            if (IsShuttingDown)
             {
-                WatchForAutomaticInstall();
+                return;
+            }
+
+            if (!isRequested && !IsMomentForAutomaticInstall())
+            {
+                _automaticUpdatePostponedUntil = default;
+                return;
+            }
+
+            if (GetAutomaticUpdateService() is not { } service)
+            {
                 return;
             }
 
@@ -3704,10 +3803,12 @@ public partial class App : Application
             if (!result.Success)
             {
                 Log($"[Update] Automatic install did not start: {result.ErrorMessage}");
+                StopWatchingForAutomaticInstall();
                 return;
             }
 
-            Log("[Update] Installing the downloaded update while nobody is using the PC.");
+            Log("[Update] Installing the downloaded update.");
+            StopWatchingForAutomaticInstall();
             await ShutdownForUpdateAsync();
         }
         catch (Exception ex)
@@ -3729,7 +3830,9 @@ public partial class App : Application
         RefreshTrayMenuText();
         RefreshTrayToolTipText();
 
-        if (_updateReadyNotificationShownVersion == manifest.Version ||
+        // The countdown notice announces an update that installs by itself.
+        if (_automaticUpdateInstallTimer is not null ||
+            _updateReadyNotificationShownVersion == manifest.Version ||
             !SettingsService.Settings.ShowUpdateToastNotification)
         {
             return;
@@ -3743,11 +3846,7 @@ public partial class App : Application
         }
 
         string title = LocalizationService.T("Tray.UpdateAvailableTitle");
-        string message = LocalizationService.Format(
-            _automaticUpdateInstallTimer is not null
-                ? "Tray.UpdateInstallsWhenAwayMessage"
-                : "Tray.UpdateDownloadedMessage",
-            manifest.Version);
+        string message = LocalizationService.Format("Tray.UpdateDownloadedMessage", manifest.Version);
         var updateNowArguments = new Dictionary<string, string>
         {
             ["type"] = "update",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.1 - 2026-12-27
+
+#### New features
+
+- **Updates install within minutes.** Folio shows a small notice with a 20-second countdown, then installs the new version and restarts. **Later** waits an hour, and **Update now** starts at once. It no longer waits until the PC has been unused for five minutes. It still waits for full-screen apps, open Folio windows, and file transfers, and backs up the settings first.
+- **Updates button in Settings.** The bottom of the sidebar shows the version and opens **Software updates**, with the automatic setting, the news, and one button for the next step. A dot marks a waiting update.
+- **What's new screen.** After an update, Folio shows the news one page at a time, with sample pictures. The feature tour and the full release notes are one click away.
+
 ## 1.6.0 - 2026-12-27
 
 #### New features

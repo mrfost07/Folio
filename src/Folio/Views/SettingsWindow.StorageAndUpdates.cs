@@ -405,21 +405,7 @@ public sealed partial class SettingsWindow
             ContentDialogResult confirmation = await ShowDialogWhenFreeAsync(() => dialog);
             if (confirmation != ContentDialogResult.Primary) return;
 
-            if (!await CreatePreUpdateRecoverySnapshotAsync())
-            {
-                return;
-            }
-
-            var result = ViewModel.StartDownloadedUpdateInstall();
-            if (!result.Success)
-            {
-                await ShowInfoDialogAsync(
-                    _localizationService.T("Settings.Update.InstallStartFailedTitle"),
-                    result.ErrorMessage ?? _localizationService.T("Settings.Update.InstallStartFailedBody"));
-                return;
-            }
-
-            await _appActions.ShutdownForUpdateAsync();
+            await InstallDownloadedUpdateAsync();
             return;
         }
 
@@ -429,6 +415,25 @@ public sealed partial class SettingsWindow
         {
             await ShowDownloadFailureDialogAsync(downloadResult);
         }
+    }
+
+    private async Task InstallDownloadedUpdateAsync()
+    {
+        if (!await CreatePreUpdateRecoverySnapshotAsync())
+        {
+            return;
+        }
+
+        var result = ViewModel.StartDownloadedUpdateInstall();
+        if (!result.Success)
+        {
+            await ShowInfoDialogAsync(
+                _localizationService.T("Settings.Update.InstallStartFailedTitle"),
+                result.ErrorMessage ?? _localizationService.T("Settings.Update.InstallStartFailedBody"));
+            return;
+        }
+
+        await _appActions.ShutdownForUpdateAsync();
     }
 
     private async Task ShowDownloadFailureDialogAsync(AppUpdateDownloadResult initialResult)

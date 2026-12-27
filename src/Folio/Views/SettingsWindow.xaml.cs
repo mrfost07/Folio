@@ -311,6 +311,7 @@ public sealed partial class SettingsWindow : Window
 
         ApplyTitleBarButtonColors();
         ApplyLocalizedText();
+        InitializeSoftwareUpdates();
         RefreshManagedStoragePathWarning();
         LogConstructionCheckpoint("localized-content");
         SettingsNavigationView.SelectedItem = GeneralNavItem;
@@ -624,6 +625,7 @@ public sealed partial class SettingsWindow : Window
         _themeService.AppearanceChanged -= OnAppearanceChanged;
         _localizationService.LanguageChanged -= OnLanguageChanged;
         ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        ViewModel.PropertyChanged -= SoftwareUpdates_ViewModelPropertyChanged;
         _hotkeyActions.RegistrationChanged -= OnGlobalHotkeyRegistrationChanged;
 
         if (AppearanceDetailSection is not null)

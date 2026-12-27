@@ -128,6 +128,12 @@ public sealed class RemoteSettingsAppActions : ISettingsAppActions
         _ = RequestVoidAsync(SettingsIpcMethods.AppShowOnboarding, SettingsIpcPayload.EncodeBoolean(resumeProgress));
     }
 
+    public void ShowWhatsNew()
+    {
+        GrantMainProcessForegroundRight();
+        _ = RequestVoidAsync(SettingsIpcMethods.AppShowWhatsNew, null);
+    }
+
     public void ShowDesktopOrganizationWindow(nint ownerWindowHandle = 0)
     {
         // Fire-and-forget on purpose: the main process builds a heavy window

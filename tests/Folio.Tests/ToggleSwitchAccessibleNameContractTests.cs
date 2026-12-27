@@ -21,6 +21,7 @@ public sealed class ToggleSwitchAccessibleNameContractTests
         { "src/Folio/Views/SettingsSections/DesktopOrganizationSettingsSection.xaml", 2 },
         { "src/Folio/Views/SettingsSections/CapsuleModeSettingsSection.xaml", 1 },
         { "src/Folio/Views/OnboardingWindow.xaml", 6 },
+        { "src/Folio/Views/Dialogs/SoftwareUpdatesDialog.xaml", 1 },
     };
 
     [Theory]

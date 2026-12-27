@@ -692,6 +692,15 @@ public sealed class SettingsIpcMethodRouter
                 });
                 return (true, null, null);
 
+            case SettingsIpcMethods.AppShowWhatsNew:
+                if (_appActions is null) return unavailable(method);
+                _ = Folio.Platform.UiDispatch.RunAsync(() =>
+                {
+                    _appActions.ShowWhatsNew();
+                    return Task.CompletedTask;
+                });
+                return (true, null, null);
+
             case SettingsIpcMethods.AppShowDesktopOrgWindow:
                 if (_appActions is null) return unavailable(method);
                 // The window build + desktop scan can outlast the host's

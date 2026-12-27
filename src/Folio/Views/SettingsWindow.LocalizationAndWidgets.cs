@@ -76,6 +76,7 @@ public sealed partial class SettingsWindow
         Title = _localizationService.T("Settings.WindowTitle");
         Localized.RefreshAll(_localizationService);
         RefreshSettingsSearchResults();
+        RefreshSoftwareUpdatesButton();
         ApplyToggleSwitchContentVisibility();
         RefreshFeatureWidgetList();
         ViewModel.RefreshGlobalHotkeyState();

@@ -51,6 +51,8 @@ public sealed class InProcessSettingsAppActions : ISettingsAppActions
     public void ShowOnboarding(bool resumeProgress = false) =>
         _app.ShowOnboarding(resumeProgress);
 
+    public void ShowWhatsNew() => _app.ShowWhatsNew();
+
     public void ShowDesktopOrganizationWindow(nint ownerWindowHandle = 0) =>
         _app.ShowDesktopOrganizationWindow((IntPtr)ownerWindowHandle);
 

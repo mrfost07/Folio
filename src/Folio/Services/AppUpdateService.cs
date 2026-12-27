@@ -636,6 +636,13 @@ public sealed partial class AppUpdateService : IAppUpdateService
                 "The downloaded installer has changed. Check for updates to download it again.");
         }
 
+        // A test copy with its own data folder must never reach the real
+        // installation or be replaced itself.
+        if (FolioDataPathService.Current.IsDevelopmentRoot)
+        {
+            return AppUpdateInstallResult.Failed("This is a test copy of Folio, which never installs updates.");
+        }
+
         // From here to process exit this app hands the installer over to the
         // detached updater: a periodic check landing in that window must not
         // retire (delete) the directory the armed installer lives in.

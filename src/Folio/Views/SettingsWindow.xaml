@@ -288,6 +288,64 @@ Text="Folio" />
                 </NavigationViewItem>
 			</NavigationView.MenuItems>
 
+            <NavigationView.PaneFooter>
+                <Button
+                    x:Name="SoftwareUpdatesButton"
+                    Margin="6,0,6,8"
+                    Padding="10,9"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="SoftwareUpdatesButton_Click"
+                    svc:Localized.AutomationNameKey="Settings.Updates.Title">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="SoftwareUpdatesBrand" Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Image
+                                    Width="18"
+                                    Height="18"
+                                    Source="ms-appx:///Assets/Store/Square150x150Logo.png" />
+                                <TextBlock
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
+                                    Text="Folio" />
+                            </StackPanel>
+                            <TextBlock
+                                x:Name="SoftwareUpdatesVersionText"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="7">
+                            <Ellipse
+                                x:Name="SoftwareUpdatesDot"
+                                Width="8"
+                                Height="8"
+                                VerticalAlignment="Center"
+                                Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                Visibility="Collapsed" />
+                            <FontIcon
+                                x:Name="SoftwareUpdatesIcon"
+                                FontSize="14"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE895;" />
+                            <TextBlock
+                                x:Name="SoftwareUpdatesText"
+                                FontSize="13"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+            </NavigationView.PaneFooter>
+
             <Grid x:Name="SettingsContentRoot">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
