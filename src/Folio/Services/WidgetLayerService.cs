@@ -1409,6 +1409,19 @@ public static class WidgetLayerService
         App.LogVerbose($"[WidgetLayer] DesktopPinned owner detached hwnd=0x{windowHandle.ToInt64():X}");
     }
 
+    /// <summary>
+    /// Whether the desktop screen draws its icons. Reads window state only, so an
+    /// unresponsive Explorer cannot block the caller.
+    /// </summary>
+    internal static bool AreDesktopIconsVisible()
+    {
+        IntPtr iconView = FindDesktopIconView();
+        IntPtr icons = iconView == IntPtr.Zero
+            ? IntPtr.Zero
+            : Win32Helper.FindWindowEx(iconView, IntPtr.Zero, "SysListView32", null);
+        return icons == IntPtr.Zero || Win32Helper.IsWindowVisible(icons);
+    }
+
     private static IntPtr FindDesktopIconView()
     {
         if (s_cachedDesktopIconView != IntPtr.Zero && Win32Helper.IsWindow(s_cachedDesktopIconView))

@@ -2,7 +2,7 @@
 
 internal static class StartupLaunchPolicy
 {
-    private const string StartupArgument = "--startup";
+    internal const string StartupArgument = "--startup";
 
     public static bool IsStartupLaunch(
         IEnumerable<string> processArguments,

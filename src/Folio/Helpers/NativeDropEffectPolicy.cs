@@ -33,7 +33,7 @@ internal static class NativeDropEffectPolicy
         bool defaultMove = true,
         bool followWindows = false,
         bool sameVolume = true,
-        bool defaultShortcut = false)
+        bool defaultLink = false)
     {
         if (hasShellApplicationData)
         {
@@ -68,13 +68,13 @@ internal static class NativeDropEffectPolicy
             // can safely create a local .lnk from the extracted path. The
             // visual still falls back to Copy when Link is not advertised.
             canLink: true,
-            defaultShortcut: defaultShortcut);
+            defaultLink: defaultLink);
         return intent switch
         {
             FileDropIntent.Copy => Copy,
             FileDropIntent.Move => Move,
-            FileDropIntent.Shortcut when (allowedEffects & Link) != 0 => Link,
-            FileDropIntent.Shortcut when (allowedEffects & Copy) != 0 => Copy,
+            FileDropIntent.Shortcut or FileDropIntent.Link when (allowedEffects & Link) != 0 => Link,
+            FileDropIntent.Shortcut or FileDropIntent.Link when (allowedEffects & Copy) != 0 => Copy,
             _ => None
         };
     }
@@ -104,15 +104,29 @@ internal static class NativeDropEffectPolicy
 
     public static bool ShouldCreateMappedShortcut(
         bool containsTemporaryFiles,
-        uint keyState,
-        bool defaultShortcut = false)
+        uint keyState)
     {
         return !containsTemporaryFiles &&
                ((keyState & AltKeyState) != 0 ||
                 (keyState & (ControlKeyState | ShiftKeyState)) ==
-                    (ControlKeyState | ShiftKeyState) ||
-                (defaultShortcut &&
-                 (keyState & (ControlKeyState | ShiftKeyState)) == 0));
+                    (ControlKeyState | ShiftKeyState));
+    }
+
+    /// <summary>
+    /// An ordinary drop, with no modifier key held, onto a widget that shows
+    /// files where they are.
+    /// </summary>
+    public static bool ShouldLinkInPlace(
+        bool containsTemporaryFiles,
+        uint keyState,
+        bool defaultLink)
+    {
+        return defaultLink && !containsTemporaryFiles && !HasModifier(keyState);
+    }
+
+    public static bool HasModifier(uint keyState)
+    {
+        return (keyState & (ControlKeyState | ShiftKeyState | AltKeyState)) != 0;
     }
 
     public static bool IsRightButtonDrag(uint keyState)

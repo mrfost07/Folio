@@ -772,23 +772,10 @@ public sealed partial class FileService
         bool loadShortcutTarget = true)
     {
         using var perfScope = PerformanceLogger.Measure("FileService.CreateWidgetItem", $"path={entry.Path}");
-        var item = new WidgetItem
-        {
-            Path = entry.Path,
-            Name = GetDisplayName(
-                entry.Path,
-                entry.IsFolder,
-                showFileExtensions,
-                hideShortcutExtensionWhenShowingFileExtensions),
-            IsFolder = entry.IsFolder,
-            IsShortcut = entry.IsShortcut,
-            FileSize = entry.FileSize ?? 0,
-            CreatedAt = entry.CreatedAt ?? default,
-            LastModified = entry.LastModified ?? default,
-            FolderItemCount = entry.FolderItemCount ?? 0,
-            IsFolderItemCountLoaded = !entry.IsFolder || entry.FolderItemCount.HasValue,
-            TargetPath = entry.IsShortcut ? string.Empty : entry.Path
-        };
+        WidgetItem item = BuildWidgetItem(
+            entry,
+            showFileExtensions,
+            hideShortcutExtensionWhenShowingFileExtensions);
 
         if (item.IsShortcut && loadShortcutTarget)
         {
@@ -839,6 +826,59 @@ public sealed partial class FileService
             loadIcon,
             loadShortcutTarget);
     }
+
+    /// <summary>
+    /// Builds display items for individual paths, wherever they are. Reports a
+    /// path as missing only when its folder is reachable and the entry is gone.
+    /// Touches the disk, so call it from a background thread.
+    /// </summary>
+    internal (IReadOnlyList<WidgetItem> Items, IReadOnlyList<string> Missing) LoadItems(
+        IReadOnlyList<string> paths,
+        bool showFileExtensions,
+        bool hideShortcutExtensionWhenShowingFileExtensions)
+    {
+        var items = new List<WidgetItem>(paths.Count);
+        var missing = new List<string>();
+        foreach (string path in paths)
+        {
+            switch (ClassifyDirectChild(path))
+            {
+                case FolderEntryRefreshStatus.Available:
+                    items.Add(BuildWidgetItem(
+                        CaptureEntrySnapshot(path, loadFolderItemCount: false),
+                        showFileExtensions,
+                        hideShortcutExtensionWhenShowingFileExtensions));
+                    break;
+                case FolderEntryRefreshStatus.NotFound:
+                    missing.Add(path);
+                    break;
+            }
+        }
+
+        return (items, missing);
+    }
+
+    private static WidgetItem BuildWidgetItem(
+        FileSystemEntrySnapshot entry,
+        bool showFileExtensions,
+        bool hideShortcutExtensionWhenShowingFileExtensions) =>
+        new()
+        {
+            Path = entry.Path,
+            Name = GetDisplayName(
+                entry.Path,
+                entry.IsFolder,
+                showFileExtensions,
+                hideShortcutExtensionWhenShowingFileExtensions),
+            IsFolder = entry.IsFolder,
+            IsShortcut = entry.IsShortcut,
+            FileSize = entry.FileSize ?? 0,
+            CreatedAt = entry.CreatedAt ?? default,
+            LastModified = entry.LastModified ?? default,
+            FolderItemCount = entry.FolderItemCount ?? 0,
+            IsFolderItemCountLoaded = !entry.IsFolder || entry.FolderItemCount.HasValue,
+            TargetPath = entry.IsShortcut ? string.Empty : entry.Path
+        };
 
     public static bool ShouldDisplayEntry(string path)
     {

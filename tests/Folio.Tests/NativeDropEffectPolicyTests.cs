@@ -11,13 +11,32 @@ public sealed class NativeDropEffectPolicyTests
     [InlineData(NativeDropEffectPolicy.ControlKeyState, 7u, false, NativeDropEffectPolicy.Copy, false)]
     [InlineData(NativeDropEffectPolicy.ShiftKeyState, 7u, false, NativeDropEffectPolicy.Move, false)]
     [InlineData(0u, 7u, true, NativeDropEffectPolicy.Copy, false)]
-    public void ShortcutDefault_UsesNonMovingFeedbackAndPreservesModifiers(
-        uint keyState, uint allowed, bool temporary, uint feedback, bool shortcut)
+    public void LinkDefault_UsesNonMovingFeedbackAndPreservesModifiers(
+        uint keyState, uint allowed, bool temporary, uint feedback, bool link)
     {
         Assert.Equal(feedback, NativeDropEffectPolicy.ResolveFeedbackEffect(
-            hasFileData: true, temporary, keyState, allowed, defaultShortcut: true));
-        Assert.Equal(shortcut, NativeDropEffectPolicy.ShouldCreateMappedShortcut(
-            temporary, keyState, defaultShortcut: true));
+            hasFileData: true, temporary, keyState, allowed, defaultLink: true));
+        Assert.Equal(link, NativeDropEffectPolicy.ShouldLinkInPlace(
+            temporary, keyState, defaultLink: true));
+        Assert.False(NativeDropEffectPolicy.ShouldCreateMappedShortcut(temporary, keyState));
+    }
+
+    [Fact]
+    public void LinkDefault_StillCreatesAShortcutWhenAskedTo()
+    {
+        const uint alt = NativeDropEffectPolicy.AltKeyState;
+        Assert.False(NativeDropEffectPolicy.ShouldLinkInPlace(false, alt, defaultLink: true));
+        Assert.True(NativeDropEffectPolicy.ShouldCreateMappedShortcut(false, alt));
+        Assert.Equal(
+            FileDropIntent.Shortcut,
+            FileDropIntentPolicy.ResolveMappedTransfer(
+                hasMappedFolder: true,
+                forceCopy: false,
+                controlDown: false,
+                shiftDown: false,
+                defaultMove: false,
+                altDown: true,
+                defaultLink: true));
     }
 
     [Fact]

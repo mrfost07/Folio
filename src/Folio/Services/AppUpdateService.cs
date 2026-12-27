@@ -126,6 +126,11 @@ public sealed partial class AppUpdateService : IAppUpdateService
     // cache, and the current version's installer log.
     public void PruneStaleInstallerDirectories()
     {
+        if (!Directory.Exists(_updateRootPath))
+        {
+            return;
+        }
+
         try
         {
             string currentSegment = SanitizePathSegment(GetCurrentAppVersion());

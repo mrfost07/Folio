@@ -117,7 +117,7 @@ public sealed class NativeDropTarget : IDisposable
     private readonly IntPtr _hwnd;
     private readonly NativeDropTargetComObject _comObject;
     private readonly Func<bool> _defaultMoveProvider;
-    private readonly Func<bool>? _defaultShortcutProvider;
+    private readonly Func<bool>? _defaultLinkProvider;
     private readonly Func<bool>? _followWindowsProvider;
     private readonly Func<uint, NativeDropDescriptionText?>? _dropDescriptionProvider;
     private readonly Func<bool>? _useShellVisualProvider;
@@ -300,12 +300,12 @@ public sealed class NativeDropTarget : IDisposable
         Func<uint, NativeDropDescriptionText?>? dropDescriptionProvider,
         Func<bool>? useShellVisualProvider = null,
         Func<bool>? followWindowsProvider = null,
-        Func<bool>? defaultShortcutProvider = null)
+        Func<bool>? defaultLinkProvider = null)
     {
         _hwnd = hwnd;
         _defaultMoveProvider = defaultMoveProvider ?? (() => true);
         _followWindowsProvider = followWindowsProvider;
-        _defaultShortcutProvider = defaultShortcutProvider;
+        _defaultLinkProvider = defaultLinkProvider;
         _dropDescriptionProvider = dropDescriptionProvider;
         _useShellVisualProvider = useShellVisualProvider;
         _comObject = new NativeDropTargetComObject(this);
@@ -413,7 +413,7 @@ public sealed class NativeDropTarget : IDisposable
             _defaultMoveProvider(),
             followWindows: GetFollowWindowsSetting(),
             sameVolume: GetSameVolume(_dragPathHints),
-            defaultShortcut: _defaultShortcutProvider?.Invoke() == true);
+            defaultLink: _defaultLinkProvider?.Invoke() == true);
         if (HasFileData)
         {
             RetainActiveDataObject(dataObject);
@@ -457,7 +457,7 @@ public sealed class NativeDropTarget : IDisposable
             _defaultMoveProvider(),
             followWindows: GetFollowWindowsSetting(),
             sameVolume: GetSameVolume(_dragPathHints),
-            defaultShortcut: _defaultShortcutProvider?.Invoke() == true);
+            defaultLink: _defaultLinkProvider?.Invoke() == true);
         UpdateShellVisual(point, effect);
         return S_OK;
     }
@@ -514,7 +514,7 @@ public sealed class NativeDropTarget : IDisposable
         bool virtualFileDrop = HasVirtualFileData;
         bool defaultMove = _defaultMoveProvider();
         bool followWindows = GetFollowWindowsSetting();
-        bool defaultShortcut = _defaultShortcutProvider?.Invoke() == true;
+        bool defaultLink = _defaultLinkProvider?.Invoke() == true;
         bool rightButtonDrag = _rightButtonDragActive ||
             NativeDropEffectPolicy.IsRightButtonDrag(keyState);
         uint feedbackEffect = NativeDropEffectPolicy.ResolveFeedbackEffect(
@@ -526,7 +526,7 @@ public sealed class NativeDropTarget : IDisposable
             defaultMove,
             followWindows: followWindows,
             sameVolume: GetSameVolume(_dragPathHints),
-            defaultShortcut: defaultShortcut);
+            defaultLink: defaultLink);
         if ((virtualFileDrop || shellApplicationDrop || shellNamespaceDrop) &&
             dataObject != 0)
         {
@@ -576,8 +576,11 @@ public sealed class NativeDropTarget : IDisposable
         bool shortcutRequested = createdShellApplicationLinks ||
             NativeDropEffectPolicy.ShouldCreateMappedShortcut(
                 containsTemporaryFiles,
-                keyState,
-                defaultShortcut);
+                keyState);
+        bool linkRequested = NativeDropEffectPolicy.ShouldLinkInPlace(
+            containsTemporaryFiles,
+            keyState,
+            defaultLink);
         if (_shellVisualActive)
         {
             _dropImageManager?.Drop(
@@ -702,7 +705,8 @@ public sealed class NativeDropTarget : IDisposable
             effect = NativeDropEffectPolicy.ResolveCompletionEffect(
                 hasExtractedPaths: true,
                 allowedEffects,
-                createdShellApplicationLinks || (shortcutRequested && !rightButtonDrag));
+                createdShellApplicationLinks ||
+                    ((shortcutRequested || linkRequested) && !rightButtonDrag));
         }
         else
         {

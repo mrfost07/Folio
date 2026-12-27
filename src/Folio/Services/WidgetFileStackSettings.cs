@@ -417,9 +417,36 @@ public static class WidgetFileStackSettings
         bool addedAtChanged = !StringDateMapsEqual(
             currentAddedAt,
             rebasedAddedAt);
-        if (!membersChanged && !orderChanged && !addedAtChanged)
+        List<string>? rebasedLinks = config.LinkedItemPaths?
+            .Select(path => RebasePath(path, oldRoot, newRoot))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        bool linksChanged = rebasedLinks is not null &&
+            !rebasedLinks.SequenceEqual(
+                config.LinkedItemPaths!,
+                StringComparer.OrdinalIgnoreCase);
+        // The saved manual order holds absolute paths too. Leaving it behind
+        // made a renamed widget forget the order the user had arranged.
+        bool itemsChanged = false;
+        foreach (WidgetItemConfig item in config.Items)
+        {
+            string rebased = RebasePath(item.Path, oldRoot, newRoot);
+            if (!string.Equals(rebased, item.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                item.Path = rebased;
+                itemsChanged = true;
+            }
+        }
+
+        if (!membersChanged && !orderChanged && !addedAtChanged &&
+            !linksChanged && !itemsChanged)
         {
             return false;
+        }
+
+        if (linksChanged)
+        {
+            config.LinkedItemPaths = rebasedLinks;
         }
 
         if (membersChanged)
@@ -499,6 +526,34 @@ public static class WidgetFileStackSettings
         SetDisabledStacks(config, disabled);
         SetStackOrder(config, prunedOrder);
         return true;
+    }
+
+    /// <summary>
+    /// Drops every saved trace of items that left the widget: stack membership
+    /// and their place in the display order.
+    /// </summary>
+    public static bool ForgetPaths(
+        WidgetConfig config,
+        IReadOnlySet<string> paths)
+    {
+        Dictionary<string, List<string>> members = GetStackMemberOverrides(config);
+        int removedMembers = members.Values.Sum(list => list.RemoveAll(paths.Contains));
+        if (removedMembers > 0)
+        {
+            SetStackMemberOverrides(config, members);
+        }
+
+        HashSet<string> orderKeys = paths
+            .Select(path => LooseItemOrderKeyPrefix + path.ToUpperInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+        List<string> order = GetStackOrder(config);
+        int removedKeys = order.RemoveAll(orderKeys.Contains);
+        if (removedKeys > 0)
+        {
+            SetStackOrder(config, order);
+        }
+
+        return removedMembers > 0 | removedKeys > 0;
     }
 
     private static bool IsOrphanedManualKey(

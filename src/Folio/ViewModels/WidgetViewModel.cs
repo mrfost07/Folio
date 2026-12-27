@@ -414,6 +414,7 @@ public partial class WidgetViewModel : ObservableObject, IDisposable
 
         _settingsService.SettingsChanged += OnSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
+        WidgetLinkedItems.Changed += OnWidgetLinksChanged;
         InitializeStacks();
         AttachRenderWindowTracking();
     }
@@ -445,6 +446,7 @@ public partial class WidgetViewModel : ObservableObject, IDisposable
                 ref _itemHydrationCancellation,
                 null));
         CleanupStacks();
+        DisposeLinkedItems();
         _folderWatcher.FolderChanged -= OnFolderChanged;
         _folderWatcher.FolderIconChanged -= OnFolderIconChanged;
         _publicFolderWatcher.FolderChanged -= OnFolderChanged;

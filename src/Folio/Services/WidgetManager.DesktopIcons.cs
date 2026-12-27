@@ -67,7 +67,7 @@ public partial class WidgetManager
         WidgetConfig config = await CreateManagedWidgetCoreAsync(name, placeForFirstRun: false);
         return _fileWidgets.TryGetValue(config.Id, out FileWidgetSession? session) &&
             await session.Content.ImportNativeDroppedFilesAsync(paths,
-                containsTemporaryFiles: false, forcedIntent: FileDropIntent.Shortcut);
+                containsTemporaryFiles: false, forcedIntent: FileDropIntent.Link);
     }
 
     internal static string DesktopIconCategory(string path)

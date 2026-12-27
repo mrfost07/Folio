@@ -2360,6 +2360,19 @@ public partial class WidgetViewModel
             changed = true;
         }
 
+        // A loose item keeps its place in the arrangement by path as well.
+        int orderIndex = _stackOrder.IndexOf(
+            LooseItemOrderKeyPrefix + normalizedSource.ToUpperInvariant());
+        if (orderIndex >= 0)
+        {
+            string destinationKey =
+                LooseItemOrderKeyPrefix + normalizedDestination.ToUpperInvariant();
+            _stackOrder.Remove(destinationKey);
+            orderIndex = Math.Min(orderIndex, _stackOrder.Count - 1);
+            _stackOrder[orderIndex] = destinationKey;
+            changed = true;
+        }
+
         if (changed)
         {
             PersistStackCustomizations();
@@ -2384,7 +2397,11 @@ public partial class WidgetViewModel
         int pathCount = _stackMemberOverrides.Values
             .Sum(value => value.Count);
         RemoveMemberOverrides(normalizedPaths);
-        if (entryCount != _stackMemberOverrides.Count ||
+        HashSet<string> orderKeys = normalizedPaths
+            .Select(path => LooseItemOrderKeyPrefix + path.ToUpperInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+        if (_stackOrder.RemoveAll(orderKeys.Contains) > 0 ||
+            entryCount != _stackMemberOverrides.Count ||
             pathCount != _stackMemberOverrides.Values
                 .Sum(value => value.Count))
         {
@@ -2417,17 +2434,20 @@ public partial class WidgetViewModel
             return units.ToList();
         }
 
-        var ordered = new List<StackDisplayUnit>();
+        var ordered = new List<StackDisplayUnit>(units.Count);
         var known = new HashSet<string>(StringComparer.Ordinal);
+        var unitsByKey = new Dictionary<string, StackDisplayUnit>(
+            units.Count,
+            StringComparer.Ordinal);
+        foreach (StackDisplayUnit unit in units)
+        {
+            unitsByKey.TryAdd(unit.OrderKey, unit);
+        }
 
         foreach (string key in _stackOrder)
         {
-            StackDisplayUnit? unit = units.FirstOrDefault(candidate =>
-                string.Equals(
-                    candidate.OrderKey,
-                    key,
-                    StringComparison.Ordinal));
-            if (unit is not null && known.Add(unit.OrderKey))
+            if (unitsByKey.TryGetValue(key, out StackDisplayUnit? unit) &&
+                known.Add(key))
             {
                 ordered.Add(unit);
             }

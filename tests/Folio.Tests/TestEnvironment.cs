@@ -15,6 +15,16 @@ internal static class TestEnvironment
     [ModuleInitializer]
     internal static void Initialize()
     {
+        // Code under test writes to the application log. Without a root of its
+        // own, a test run fills the user's real Folio.log.
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(
+                FolioDataPathService.DevelopmentRootEnvironmentVariable)))
+        {
+            Environment.SetEnvironmentVariable(
+                FolioDataPathService.DevelopmentRootEnvironmentVariable,
+                Path.Combine(Path.GetTempPath(), "folio-tests", "data-root"));
+        }
+
         DeviceIdentity.DataRootOverride = Path.Combine(
             Path.GetTempPath(), "deskbox-tests", "device-root");
     }

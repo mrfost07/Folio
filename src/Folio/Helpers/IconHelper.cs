@@ -15,7 +15,7 @@ public static class IconHelper
 {
     private const int BaseMaxIconCacheEntries = 200;
     private const long BaseMaxIconCacheBytes = 32L * 1024 * 1024;
-    private const int BaseMaxDecodedBitmapCacheEntries = 160;
+    private const int BaseMaxDecodedBitmapCacheEntries = 320;
     private const long BaseMaxDecodedBitmapCacheBytes = 48L * 1024 * 1024;
     private const int BaseMaxThumbnailCacheEntries = 128;
     private const long BaseMaxThumbnailCacheBytes = 32L * 1024 * 1024;
@@ -48,6 +48,10 @@ public static class IconHelper
     private static readonly TimeSpan IdleCacheMinimumAge =
         TimeSpan.FromMinutes(5);
     private const int PreferredShellItemIconSize = 256;
+    // The largest icon a widget tile decodes. Cached bytes are reduced to this;
+    // callers that want more get their own full-size entry.
+    private const int SharedIconBytesSide = 128;
+    private const string FullSizeIconBytesSuffix = "|full";
     // Frame sizes of the legacy Shell icons served for file types whose own icon
     // resource is gone. Requesting one of these returns a canvas the artwork
     // actually fills, unlike a Jumbo request that pads it.
@@ -168,11 +172,15 @@ public static class IconHelper
         }
 
         string cacheKey = resolvedIconSource.CacheKey;
-        TouchCachedIconBytes(cacheKey);
+        int normalizedDecodePixelWidth = Math.Clamp(decodePixelWidth, 0, 256);
+        string iconBytesCacheKey =
+            normalizedDecodePixelWidth is > 0 and <= SharedIconBytesSide
+                ? cacheKey
+                : cacheKey + FullSizeIconBytesSuffix;
+        TouchCachedIconBytes(iconBytesCacheKey);
         bool isShortcutPath = ShortcutHelper.IsShortcutPath(path);
         bool isInternetShortcutPath =
             ShortcutHelper.IsInternetShortcutPath(path);
-        int normalizedDecodePixelWidth = Math.Clamp(decodePixelWidth, 0, 256);
         string bitmapCacheKey = $"{normalizedCacheScope}|{cacheKey}:decode={normalizedDecodePixelWidth}";
         Task<BitmapImage?> bitmapTask;
         if (s_bitmapImageCache.TryGetValue(bitmapCacheKey, out bitmapTask!))
@@ -187,7 +195,7 @@ public static class IconHelper
                 _ => LoadBitmapImageWithDiagnosticsAsync(
                     dispatcher,
                     iconSource,
-                    cacheKey,
+                    iconBytesCacheKey,
                     bitmapCacheKey,
                     NormalizeSourcePath(path),
                     hideShortcutArrowOverlay,
@@ -687,13 +695,17 @@ public static class IconHelper
         }
 
         RemoveCachedIconBytes(extensionCacheKey, out _);
+        RemoveCachedIconBytes(extensionCacheKey + FullSizeIconBytesSuffix, out _);
 
         if (resetTransientFailures)
         {
             foreach (string timeoutKey in s_iconBytesTimeouts.Keys.Where(
                          key =>
                              key.StartsWith(sourceCachePrefix, StringComparison.OrdinalIgnoreCase) ||
-                             key.Equals(extensionCacheKey, StringComparison.OrdinalIgnoreCase)))
+                             key.Equals(extensionCacheKey, StringComparison.OrdinalIgnoreCase) ||
+                             key.Equals(
+                                 extensionCacheKey + FullSizeIconBytesSuffix,
+                                 StringComparison.OrdinalIgnoreCase)))
             {
                 s_iconBytesTimeouts.TryRemove(timeoutKey, out _);
             }
@@ -1226,7 +1238,7 @@ public static class IconHelper
 
             if (bytes is { Length: > 0 })
             {
-                StoreCachedIconBytes(iconBytesCacheKey, bytes);
+                bytes = StoreCachedIconBytes(iconBytesCacheKey, bytes);
                 EvictIconCachesIfNeeded();
             }
 
@@ -1244,7 +1256,7 @@ public static class IconHelper
                 bytes = await TryLoadFileShellItemIconAsync(loadIconSource.Path);
                 if (bytes is { Length: > 0 })
                 {
-                    StoreCachedIconBytes(iconBytesCacheKey, bytes);
+                    bytes = StoreCachedIconBytes(iconBytesCacheKey, bytes);
                     EvictIconCachesIfNeeded();
                     App.LogVerbose(
                         $"[IconHelper] Recovered explicit index icon through " +
@@ -1272,7 +1284,7 @@ public static class IconHelper
 
                 if (bytes is { Length: > 0 })
                 {
-                    StoreCachedIconBytes(iconBytesCacheKey, bytes);
+                    bytes = StoreCachedIconBytes(iconBytesCacheKey, bytes);
                     EvictIconCachesIfNeeded();
                     App.LogVerbose(
                         $"[IconHelper] Recovered shortcut icon through Shell proxy " +
@@ -1284,7 +1296,12 @@ public static class IconHelper
         // Decode near the intended display size. This keeps large icons sharp while
         // allowing WIC to perform a high-quality downsample for compact icon layouts
         // instead of asking the compositor to shrink a 256 px bitmap to ~24 px.
-        var image = await CreateBitmapImageAsync(dispatcher, bytes, decodePixelWidth);
+        // BitmapImage keeps its encoded source alive as long as the image, so give
+        // it no more pixels than it will decode.
+        byte[]? decodeBytes = bytes is { Length: > 0 }
+            ? ShellThumbnailProxy.ShrinkIconPayload(bytes, decodePixelWidth)
+            : bytes;
+        var image = await CreateBitmapImageAsync(dispatcher, decodeBytes, decodePixelWidth);
         if (image is null)
         {
             RemoveDecodedBitmap(bitmapCacheKey);
@@ -2843,10 +2860,16 @@ public static class IconHelper
         }
     }
 
-    private static void StoreCachedIconBytes(string cacheKey, byte[] bytes)
+    private static byte[] StoreCachedIconBytes(string cacheKey, byte[] bytes)
     {
+        if (!cacheKey.EndsWith(FullSizeIconBytesSuffix, StringComparison.Ordinal))
+        {
+            bytes = ShellThumbnailProxy.ShrinkIconPayload(bytes, SharedIconBytesSide);
+        }
+
         s_iconBytesCache[cacheKey] = bytes;
         s_iconBytesLastAccess[cacheKey] = Stopwatch.GetTimestamp();
+        return bytes;
     }
 
     private static bool RemoveCachedIconBytes(

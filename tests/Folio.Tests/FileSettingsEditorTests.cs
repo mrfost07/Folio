@@ -89,7 +89,7 @@ public sealed class FileSettingsEditorTests : IDisposable
                     settings.Settings.FileWidget.DefaultManagedStorageRootPath = " ";
                 });
 
-        Assert.Equal(ManagedDropActions.Shortcut, storage.DropAction);
+        Assert.Equal(ManagedDropActions.Link, storage.DropAction);
         Assert.Equal(
             SettingsService.GetDefaultManagedStorageRootPath(),
             storage.RootPath,
@@ -282,14 +282,14 @@ public sealed class FileSettingsEditorTests : IDisposable
 
         SettingsOption[] options = [.. storage.AvailableDropActionOptions];
         Assert.Equal(4, options.Length);
-        Assert.Equal(ManagedDropActions.Shortcut, options[3].Value);
-        Assert.Equal("Widget.CreateShortcut", options[3].DisplayName);
-        Assert.Equal(ManagedDropActions.Copy, options[0].Value);
-        Assert.Equal(ManagedDropActions.Move, options[1].Value);
-        Assert.Equal(ManagedDropActions.FollowWindows, options[2].Value);
-        Assert.Equal("Settings.DropAction.Copy", options[0].DisplayName);
-        Assert.Equal("Settings.DropAction.Move", options[1].DisplayName);
-        Assert.Equal("Settings.DropAction.System", options[2].DisplayName);
+        Assert.Equal(ManagedDropActions.Link, options[0].Value);
+        Assert.Equal("Settings.DropAction.Link", options[0].DisplayName);
+        Assert.Equal(ManagedDropActions.Copy, options[1].Value);
+        Assert.Equal(ManagedDropActions.Move, options[2].Value);
+        Assert.Equal(ManagedDropActions.FollowWindows, options[3].Value);
+        Assert.Equal("Settings.DropAction.Copy", options[1].DisplayName);
+        Assert.Equal("Settings.DropAction.Move", options[2].DisplayName);
+        Assert.Equal("Settings.DropAction.System", options[3].DisplayName);
     }
 
     [Fact]
@@ -307,13 +307,13 @@ public sealed class FileSettingsEditorTests : IDisposable
 
         storage.RefreshLocalization();
         Assert.Equal(1, notified);
-        Assert.Equal(ManagedDropActions.FollowWindows, storage.AvailableDropActionOptions[2].Value);
+        Assert.Equal(ManagedDropActions.FollowWindows, storage.AvailableDropActionOptions[3].Value);
 
         var relabeled = new ManagedStorageSettingsViewModel(
             new ManagedStorageSettingsCoordinator(
                 new SettingsService(Path.Combine(_root, "second"))),
             static key => key == "Settings.DropAction.Move" ? "zh:移动" : key);
-        Assert.Equal("zh:移动", relabeled.AvailableDropActionOptions[1].DisplayName);
+        Assert.Equal("zh:移动", relabeled.AvailableDropActionOptions[2].DisplayName);
     }
 
     [Fact]

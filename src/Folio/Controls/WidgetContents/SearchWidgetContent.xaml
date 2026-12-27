@@ -76,7 +76,7 @@
 
     <Grid
         x:Name="RootGrid"
-        Padding="12,14,12,10"
+        Padding="12"
         SizeChanged="RootGrid_SizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

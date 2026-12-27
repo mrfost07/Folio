@@ -2338,7 +2338,51 @@ public static partial class Win32Helper
         IntPtr dwMaxWorkingSetSize);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool HeapSetInformation(
+        IntPtr heap,
+        int informationClass,
+        in HeapOptimizeResourcesInformation information,
+        nuint informationLength);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HeapOptimizeResourcesInformation
+    {
+        public uint Version;
+        public uint Flags;
+    }
+
+    /// <summary>
+    /// Asks every native heap in the process to flush its caches and return
+    /// free pages to Windows. Live allocations are not touched.
+    /// </summary>
+    public static bool ReleaseUnusedNativeHeapMemory()
+    {
+        const int heapOptimizeResources = 3;
+        var information = new HeapOptimizeResourcesInformation { Version = 1 };
+        return HeapSetInformation(
+            IntPtr.Zero,
+            heapOptimizeResources,
+            in information,
+            (nuint)Marshal.SizeOf<HeapOptimizeResourcesInformation>());
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegisterApplicationRestart(string commandLine, uint flags);
+
+    /// <summary>
+    /// Asks Windows to start the app again after an installer closed it. Crashes,
+    /// hangs and reboots are left out: startup and crash recovery handle those.
+    /// </summary>
+    public static bool TryRegisterApplicationRestart(string arguments)
+    {
+        const uint noCrash = 1;
+        const uint noHang = 2;
+        const uint noReboot = 8;
+        return RegisterApplicationRestart(arguments, noCrash | noHang | noReboot) == 0;
+    }
 
     /// <summary>
     /// Kills this process without running exit handlers or waiting for any

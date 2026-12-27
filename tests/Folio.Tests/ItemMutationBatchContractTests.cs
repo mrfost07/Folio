@@ -319,7 +319,7 @@ public sealed class ItemMutationBatchContractTests
             StringComparison.Ordinal);
 
         int addedTimes = hydration.IndexOf(
-            "ApplyPersistedAddedTimes(items);",
+            "ApplyPersistedAddedTimes(items, isMappedRoot);",
             guard,
             StringComparison.Ordinal);
         int sync = hydration.IndexOf(
@@ -476,7 +476,8 @@ public sealed class ItemMutationBatchContractTests
             "int index = FindItemIndexForManagedMutation(path);",
             StringComparison.Ordinal);
         Assert.True(upsert > 0 && removal > upsert, "both mutation paths must use the routed lookup");
-        Assert.Equal(2, CountOccurrences(watchers, "TrackManagedItemByPath(path, item);"));
+        Assert.Equal(1, CountOccurrences(watchers, "TrackManagedItemByPath(path, item);"));
+        Assert.Equal(1, CountOccurrences(watchers, "TrackManagedItemByPath(path, existing);"));
         Assert.Equal(1, CountOccurrences(watchers, "UntrackManagedItemByPath(path);"));
     }
 

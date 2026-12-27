@@ -850,7 +850,20 @@ public sealed class SettingsServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task LoadAsync_UpgradesTheOldMoveDefaultToShortcuts()
+    public async Task LoadAsync_ReplacesTheRetiredShortcutDropAction()
+    {
+        Directory.CreateDirectory(_settingsRoot);
+        await File.WriteAllTextAsync(Path.Combine(_settingsRoot, "settings.json"),
+            $$"""{"schemaVersion":{{SettingsMigrationPipeline.CurrentSchemaVersion}},"managedDropAction":"Shortcut"}""");
+
+        var service = new SettingsService(_settingsRoot);
+        await service.LoadAsync();
+
+        Assert.Equal(SettingsService.ManagedDropActionLink, service.Settings.ManagedDropAction);
+    }
+
+    [Fact]
+    public async Task LoadAsync_UpgradesTheOldMoveDefaultToShowingFilesInPlace()
     {
         Directory.CreateDirectory(_settingsRoot);
         await File.WriteAllTextAsync(Path.Combine(_settingsRoot, "settings.json"),
@@ -859,7 +872,7 @@ public sealed class SettingsServiceTests : IDisposable
         var service = new SettingsService(_settingsRoot);
         await service.LoadAsync();
 
-        Assert.Equal(SettingsService.ManagedDropActionShortcut, service.Settings.ManagedDropAction);
+        Assert.Equal(SettingsService.ManagedDropActionLink, service.Settings.ManagedDropAction);
         Assert.Equal(SettingsMigrationPipeline.CurrentSchemaVersion, service.Settings.SchemaVersion);
     }
 

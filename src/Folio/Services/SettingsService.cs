@@ -227,7 +227,7 @@ public sealed class SettingsService
         });
     public const string ManagedDropActionMove = Contracts.ManagedDropActions.Move;
     public const string ManagedDropActionCopy = Contracts.ManagedDropActions.Copy;
-    public const string ManagedDropActionShortcut = Contracts.ManagedDropActions.Shortcut;
+    public const string ManagedDropActionLink = Contracts.ManagedDropActions.Link;
     public const string ManagedDropActionFollowWindows = Contracts.ManagedDropActions.FollowWindows;
     public const string ManagedDragOutActionMove = Contracts.ManagedDropActions.Move;
     public const string ManagedDragOutActionCopy = Contracts.ManagedDropActions.Copy;
@@ -714,7 +714,7 @@ settings.WeatherRefreshIntervalMinutes = 60;
         settings.TodoShowThisMonthTab = false;
         settings.TodoShowImportantTab = true;
         settings.TodoShowCompletedTab = true;
-        settings.ManagedDropAction = ManagedDropActionShortcut;
+        settings.ManagedDropAction = ManagedDropActionLink;
         settings.ManagedDragOutAction = ManagedDragOutActionFollowWindows;
         settings.DragOutModifierTipEnabled = true;
         settings.DragOutResultHintEnabled = true;

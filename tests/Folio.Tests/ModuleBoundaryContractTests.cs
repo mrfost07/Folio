@@ -467,6 +467,8 @@ public sealed class ModuleBoundaryContractTests
         // Settings app facade: 1 = deleting the feedback diagnostics archive
         // after upload (moved verbatim from the feedback window partial).
         ["src/Folio/Services/InProcessSettingsAppActions.cs"] = 1,
+        // Renames its own finished record, so the upgrade runs once.
+        ["src/Folio/Services/DesktopOriginalsUpgrade.cs"] = 1,
         ["src/Folio/App.AotLocalFilePersistenceSmoke.cs"] = 3,
         ["src/Folio/App.AotManagedUiSmoke.cs"] = 1,
         ["src/Folio/App.AotMusicVolumeMutationSmoke.cs"] = 3,

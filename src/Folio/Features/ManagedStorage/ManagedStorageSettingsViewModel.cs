@@ -26,18 +26,18 @@ public sealed partial class ManagedStorageSettingsViewModel : ObservableObject
 {
     private static readonly string[] DropActions =
     [
+        ManagedDropActions.Link,
         ManagedDropActions.Copy,
         ManagedDropActions.Move,
-        ManagedDropActions.FollowWindows,
-        ManagedDropActions.Shortcut
+        ManagedDropActions.FollowWindows
     ];
 
     private static readonly string[] DropActionNameKeys =
     [
+        "Settings.DropAction.Link",
         "Settings.DropAction.Copy",
         "Settings.DropAction.Move",
-        "Settings.DropAction.System",
-        "Widget.CreateShortcut"
+        "Settings.DropAction.System"
     ];
 
     private static readonly string[] DragOutActions =
@@ -59,7 +59,7 @@ public sealed partial class ManagedStorageSettingsViewModel : ObservableObject
     private bool _isSyncingPresentation;
     private string[]? _cachedDropActionNames;
     private string[]? _cachedDragOutActionNames;
-    private string _dropAction = ManagedDropActions.Shortcut;
+    private string _dropAction = ManagedDropActions.Link;
     private string _dragOutAction = ManagedDropActions.FollowWindows;
     private bool _dragOutModifierTipEnabled = true;
     private bool _dragOutResultHintEnabled = true;

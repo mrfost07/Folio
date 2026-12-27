@@ -182,6 +182,23 @@ public class WidgetConfig
 
     /// <summary>Whether legacy file entries have been seeded into <see cref="FileAddedAtByPath"/>.</summary>
     public bool FileAddedAtTrackingInitialized { get; set; }
+
+    /// <summary>
+    /// Real paths of items this widget shows in place. The files stay exactly
+    /// where they are; only this reference moves when an item goes to another
+    /// widget. Replaced as a whole on every change, never edited in place, so
+    /// background readers always see a complete list.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? LinkedItemPaths { get; set; }
+
+    /// <summary>
+    /// When an item in <see cref="LinkedItemPaths"/> was first found missing.
+    /// Installers and sync clients delete and recreate files, so a missing item
+    /// is remembered for a while instead of being dropped at once.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, DateTimeOffset>? LinkedItemsMissingSince { get; set; }
 }
 
 public sealed class WidgetCompactPlacement

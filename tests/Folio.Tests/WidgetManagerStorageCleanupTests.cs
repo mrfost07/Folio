@@ -39,6 +39,35 @@ public sealed class WidgetManagerStorageCleanupTests : IDisposable
             searchFeatureSettings: _searchSettings);
     }
 
+    [Theory]
+    [InlineData(WidgetRemovalAction.DeleteManagedFolder)]
+    [InlineData(WidgetRemovalAction.MoveManagedFolderContentsToDesktop)]
+    public async Task RemoveWidgetAsync_KeepsFilesAnotherWidgetShows(WidgetRemovalAction action)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_storageRoot, "Apps")).FullName;
+        string shared = Path.Combine(folder, "shared.txt");
+        string own = Path.Combine(folder, "own.txt");
+        File.WriteAllText(shared, "shared");
+        File.WriteAllText(own, "own");
+        WidgetConfig apps = CreateManagedWidget("Apps", folder);
+        _settingsService.Settings.Widgets.Add(apps);
+        _settingsService.Settings.Widgets.Add(new WidgetConfig
+        {
+            Name = "Other",
+            WidgetKind = WidgetKind.File,
+            MappedFolderPath = Directory.CreateDirectory(Path.Combine(_tempRoot, "other")).FullName,
+            LinkedItemPaths = [shared]
+        });
+
+        await _widgetManager.RemoveWidgetAsync(apps.Id, action);
+
+        Assert.True(File.Exists(shared));
+        Assert.False(File.Exists(own));
+        Assert.Equal(
+            action == WidgetRemovalAction.MoveManagedFolderContentsToDesktop,
+            File.Exists(Path.Combine(_desktopRoot, "own.txt")));
+    }
+
     [Fact]
     public void GetOrphanManagedStorageFolders_ReturnsOnlyUntrackedRootChildren()
     {

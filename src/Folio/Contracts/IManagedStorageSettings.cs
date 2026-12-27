@@ -9,7 +9,8 @@
 /// </summary>
 public static class ManagedDropActions
 {
-    public const string Shortcut = "Shortcut";
+    /// <summary>Show the original file where it is; nothing is written to disk.</summary>
+    public const string Link = "Link";
     public const string Copy = "Copy";
     public const string Move = "Move";
     public const string FollowWindows = "FollowWindows";
@@ -19,7 +20,8 @@ public static class ManagedDropActions
         Copy => Copy,
         Move => Move,
         FollowWindows => FollowWindows,
-        _ => Shortcut
+        // Includes the retired "Shortcut" value, which left a second icon behind.
+        _ => Link
     };
 }
 

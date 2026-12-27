@@ -102,9 +102,11 @@
   <!--
     .NET's COM-wrapper debugger table is intentionally append-only. WinUI apps
     can otherwise retain every managed wrapper for the lifetime of the process,
-    so production builds disable that debugger-only tracking surface.
+    so every build disables that debugger-only tracking surface, including the
+    Debug build used day to day. Breakpoints and stepping are unaffected; pass
+    /p:DebuggerSupport=true to inspect COM wrappers in a debugger.
   -->
-  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+  <PropertyGroup>
     <DebuggerSupport>false</DebuggerSupport>
   </PropertyGroup>
 

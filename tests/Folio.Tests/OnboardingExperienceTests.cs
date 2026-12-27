@@ -350,7 +350,7 @@ public sealed class OnboardingExperienceTests
             root,
             "docs/articles/15-getting-started.md"));
 
-        Assert.Equal(Folio.Contracts.ManagedDropActions.Shortcut,
+        Assert.Equal(Folio.Contracts.ManagedDropActions.Link,
             new Folio.Models.FileWidgetSettingsSlice().ManagedDropAction);
         Assert.Contains("默认拖入行为是创建快捷方式", userGuide, StringComparison.Ordinal);
     }

@@ -588,7 +588,9 @@ public sealed partial class FileSurfaceContent
             CanCompressSelection,
             CompressSelectionAsync,
             CreateItemShortcutAsync: CreateItemShortcutAsync,
-            EmptyRecycleBinAsync: EmptyRecycleBinAsync);
+            EmptyRecycleBinAsync: EmptyRecycleBinAsync,
+            CanRemoveFromWidget: AreSelectedItemsLinked,
+            RemoveFromWidget: RemoveItemsFromWidget);
     }
 
     private OpenWithMenuPayload? GetOpenWithMenuItems(WidgetItem item)
@@ -866,7 +868,10 @@ public sealed partial class FileSurfaceContent
 
         try
         {
-            string? directory = Path.GetDirectoryName(item.Path);
+            // A shortcut next to a file shown in place would land out of sight.
+            string? directory = ViewModel.IsLinkedItem(item)
+                ? ViewModel.MappedFolderPath
+                : Path.GetDirectoryName(item.Path);
             if (string.IsNullOrWhiteSpace(directory))
             {
                 return;
@@ -2045,6 +2050,7 @@ public sealed partial class FileSurfaceContent
     {
         return !string.IsNullOrWhiteSpace(
                 ViewModel.MappedFolderPath) &&
+            !GetSelectedItems().Any(ViewModel.IsLinkedItem) &&
             !TryGetSelectedTransferState(out _);
     }
 

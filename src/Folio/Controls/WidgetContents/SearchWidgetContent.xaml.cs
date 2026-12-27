@@ -351,6 +351,8 @@ public sealed partial class SearchWidgetContent : UserControl, IDisposable
         if (HistoryArea.Visibility != historyVisibility)
         {
             HistoryArea.Visibility = historyVisibility;
+            // Without the history below it, the search bar sits in the middle.
+            Grid.SetRowSpan(SearchBarButton, historyVisibility == Visibility.Visible ? 1 : 2);
         }
 
         if (HotkeyBadge.Visibility != hotkeyVisibility)

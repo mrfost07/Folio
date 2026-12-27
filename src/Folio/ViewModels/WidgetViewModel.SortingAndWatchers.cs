@@ -609,7 +609,8 @@ public partial class WidgetViewModel
                     persistManualOrder: previousManualIndex < 0);
             }
 
-            if (newState == FolderEntryRefreshStatus.Available)
+            if (newState == FolderEntryRefreshStatus.Available &&
+                !IsShownByAnotherWidget(change.FullPath))
             {
                 await UpsertFolderItemAsync(
                     change.FullPath,
@@ -621,6 +622,13 @@ public partial class WidgetViewModel
             }
 
             PersistManualOrderSnapshotIfChanged();
+            return;
+        }
+
+        if (IsShownByAnotherWidget(change.FullPath))
+        {
+            // The file lives in this widget's folder, but another widget shows it.
+            RemoveItemByPath(change.FullPath);
             return;
         }
 
@@ -654,7 +662,8 @@ public partial class WidgetViewModel
 
     private async Task<bool> UpsertFolderItemAsync(
         string path,
-        int? preferredManualIndex = null)
+        int? preferredManualIndex = null,
+        bool keepIconCache = false)
     {
         var item = await _fileService.TryCreateWidgetItemAsync(
             path,
@@ -673,56 +682,37 @@ public partial class WidgetViewModel
             return false;
         }
 
-        // A file can leave and return to the same managed path without its
-        // timestamp changing. Drop every source-scoped icon variant on a real
-        // watcher event so an earlier generic/failed shortcut icon cannot be
-        // reused after the item is reintroduced.
-        _fileService.ClearIconCache(
-            path,
-            _hideShortcutArrowOverlay,
-            _showImageFilesAsIcons,
-            resetTransientFailures: true);
-
         int existingIndex = FindItemIndexForManagedMutation(path);
-        if (Config.SortMode == WidgetSortMode.Manual && existingIndex >= 0)
+        if (existingIndex >= 0)
         {
-            AssignAddedAt(item);
-            if (preferredManualIndex is { } requestedIndex)
+            // Update the tile that is already there. Replacing it made the icon
+            // flash, decoded it again and dropped the selection whenever any
+            // program touched the file.
+            WidgetItem existing = Items[existingIndex];
+            ApplyRuntimeItemData(existing, item, preserveExistingIconWhenMissing: true);
+            if (existing.Icon is null && !keepIconCache)
             {
-                // A file can leave the widget and later be dropped back in
-                // before the watcher has removed its old item. In that race
-                // the normal replacement path used to preserve the stale
-                // index, ignoring the insertion line the user just chose.
-                // Replace the object and move it as one operation so a
-                // re-import always honors the current drop position.
-                Items.RemoveAt(existingIndex);
-                int adjustedIndex = requestedIndex;
-                if (existingIndex < adjustedIndex)
-                {
-                    adjustedIndex--;
-                }
-
-                adjustedIndex = Math.Clamp(
-                    adjustedIndex,
-                    0,
-                    Items.Count);
-                item.SortOrder = adjustedIndex;
-                Items.Insert(adjustedIndex, item);
-            }
-            else
-            {
-                item.SortOrder = existingIndex;
-                Items[existingIndex] = item;
+                ClearItemIconCache(path);
             }
 
-            TrackManagedItemByPath(path, item);
+            AssignAddedAt(existing);
+            int targetIndex = GetUpdatedItemIndex(existing, existingIndex, preferredManualIndex);
+            if (targetIndex != existingIndex)
+            {
+                Items.Move(existingIndex, targetIndex);
+            }
+
+            TrackManagedItemByPath(path, existing);
             FinishItemUpsert();
             return true;
         }
 
-        if (existingIndex >= 0)
+        if (!keepIconCache)
         {
-            Items.RemoveAt(existingIndex);
+            // A file can leave and return to the same managed path without its
+            // timestamp changing. Drop every source-scoped icon variant so an
+            // earlier generic or failed shortcut icon cannot be reused.
+            ClearItemIconCache(path);
         }
 
         AssignAddedAt(item);
@@ -735,6 +725,39 @@ public partial class WidgetViewModel
         TrackManagedItemByPath(path, item);
         FinishItemUpsert();
         return true;
+    }
+
+    private void ClearItemIconCache(string path) =>
+        _fileService.ClearIconCache(
+            path,
+            _hideShortcutArrowOverlay,
+            _showImageFilesAsIcons,
+            resetTransientFailures: true);
+
+    /// <summary>
+    /// Where an updated item belongs: at the requested insertion line, at its
+    /// unchanged manual position, or where its new values sort.
+    /// </summary>
+    private int GetUpdatedItemIndex(
+        WidgetItem item,
+        int existingIndex,
+        int? preferredManualIndex)
+    {
+        if (Config.SortMode == WidgetSortMode.Manual)
+        {
+            return preferredManualIndex is { } requested
+                ? Math.Clamp(
+                    existingIndex < requested ? requested - 1 : requested,
+                    0,
+                    Items.Count - 1)
+                : existingIndex;
+        }
+
+        return BinarySearchSortedInsertIndex(
+            Items.Count - 1,
+            index => Items[index < existingIndex ? index : index + 1],
+            item,
+            CompareItems);
     }
 
     /// <summary>
@@ -756,7 +779,10 @@ public partial class WidgetViewModel
         StartItemHydration();
     }
 
-    private void RemoveItemByPath(string path, bool persistManualOrder = true)
+    private void RemoveItemByPath(
+        string path,
+        bool persistManualOrder = true,
+        bool keepIconCache = false)
     {
         int index = FindItemIndexForManagedMutation(path);
         if (index < 0)
@@ -764,11 +790,11 @@ public partial class WidgetViewModel
             return;
         }
 
-        _fileService.ClearIconCache(
-            path,
-            _hideShortcutArrowOverlay,
-            _showImageFilesAsIcons,
-            resetTransientFailures: true);
+        if (!keepIconCache)
+        {
+            ClearItemIconCache(path);
+        }
+
         Items.RemoveAt(index);
         UntrackManagedItemByPath(path);
         RemoveFileAddedAt(path);

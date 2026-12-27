@@ -1,4 +1,5 @@
 ﻿using Folio.Helpers;
+using Folio.Models;
 using Folio.Platform;
 using Folio.Services;
 using Microsoft.UI.Xaml;
@@ -23,16 +24,22 @@ public sealed partial class FileSurfaceContent
         bool noOperationMetadata =
             supported == DataPackageOperation.None;
         string action = _settingsService.Settings.ManagedDropAction;
-        bool followWindows = string.Equals(
-            action,
-            SettingsService.ManagedDropActionFollowWindows,
-            StringComparison.Ordinal);
         string destination = destinationFolderPath ??
             ViewModel.CurrentFolderPath ??
             ViewModel.MappedFolderPath ??
             string.Empty;
+        IReadOnlyList<string> sourcePaths =
+            sourcePathsOverride?.ToArray() ?? GetPackagePaths(dataView);
+        bool intoSubfolder = IsSubfolderDestination(destinationFolderPath);
+        if (!forceCopy && !intoSubfolder && IsReturningToOwnFolder(sourcePaths))
+        {
+            return FileDropIntent.Link;
+        }
+
+        bool linkByDefault = !intoSubfolder && ViewModel.LinksByDefault;
+        bool followWindows = ShouldFollowWindows(action, linkByDefault);
         bool sameVolume = !followWindows || FileDropIntentPolicy.AreAllOnSameVolume(
-            sourcePathsOverride ?? GetPackagePaths(dataView),
+            sourcePaths,
             destination);
 
         return FileDropIntentPolicy.ResolveMappedTransfer(
@@ -57,8 +64,53 @@ public sealed partial class FileSurfaceContent
             // The source may not advertise Link even though an extracted
             // filesystem path is sufficient for Folio to create a shortcut.
             canLink: true,
-            defaultShortcut: action == SettingsService.ManagedDropActionShortcut);
+            defaultLink: linkByDefault);
     }
+
+    /// <summary>
+    /// Showing a file in place works only at the widget's own level. A folder
+    /// tile and an opened subfolder are real folders, so an ordinary drop there
+    /// does what it does in Explorer.
+    /// </summary>
+    private static bool ShouldFollowWindows(string action, bool linkByDefault) =>
+        action == SettingsService.ManagedDropActionFollowWindows ||
+        (action == SettingsService.ManagedDropActionLink && !linkByDefault);
+
+    private bool IsSubfolderDestination(string? destinationFolderPath) =>
+        !ViewModel.CanShowItemsInPlace ||
+        (destinationFolderPath is not null &&
+         !string.Equals(
+             destinationFolderPath,
+             ViewModel.CurrentFolderPath,
+             StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The files are already in this widget's folder but another widget shows
+    /// them, so all there is to do is show them here again.
+    /// </summary>
+    private bool IsReturningToOwnFolder(IReadOnlyList<string> sourcePaths) =>
+        ViewModel.CanShowItemsInPlace &&
+        AreAllSourcesAlreadyInDestinationLexically(sourcePaths, ViewModel.CurrentFolderPath) &&
+        !ViewModel.AlreadyShowsAll(sourcePaths);
+
+    private bool IsDropAlreadyHere(
+        FileDropIntent intent,
+        IReadOnlyList<string> sourcePaths) =>
+        intent == FileDropIntent.Link
+            ? ViewModel.AlreadyShowsAll(sourcePaths)
+            : AreAllSourcesAlreadyInDestinationLexically(
+                sourcePaths,
+                ViewModel.CurrentFolderPath);
+
+    private async Task<bool> IsDropAlreadyHereAsync(
+        FileDropIntent intent,
+        IReadOnlyList<string> sourcePaths,
+        string? destinationFolderPath) =>
+        intent == FileDropIntent.Link
+            ? ViewModel.AlreadyShowsAll(sourcePaths)
+            : await AreAllSourcesAlreadyInDestinationResolvedAsync(
+                sourcePaths,
+                destinationFolderPath);
 
     internal static bool? ResolveMoveWhenMapped(bool mapped, FileDropIntent intent)
     {
@@ -85,12 +137,16 @@ public sealed partial class FileSurfaceContent
             { Length: > 0 };
     }
 
-    private FileDropIntent? ResolveShortcutIntentOverride(
+    private FileDropIntent? ResolveIntentOverride(
         FileDropIntent intent)
     {
-        return intent == FileDropIntent.Shortcut && HasShortcutDropDestination()
-            ? FileDropIntent.Shortcut
-            : null;
+        return intent switch
+        {
+            FileDropIntent.Link => FileDropIntent.Link,
+            FileDropIntent.Shortcut when HasShortcutDropDestination() =>
+                FileDropIntent.Shortcut,
+            _ => null
+        };
     }
 
     private static DataPackageOperation ToDataPackageOperation(
@@ -100,7 +156,7 @@ public sealed partial class FileSurfaceContent
         {
             FileDropIntent.Copy => DataPackageOperation.Copy,
             FileDropIntent.Move => DataPackageOperation.Move,
-            FileDropIntent.Shortcut or FileDropIntent.Reference =>
+            FileDropIntent.Shortcut or FileDropIntent.Link or FileDropIntent.Reference =>
                 DataPackageOperation.Link,
             _ => DataPackageOperation.None
         };
@@ -114,6 +170,9 @@ public sealed partial class FileSurfaceContent
         {
             FileDropIntent.Shortcut =>
                 $"{T("Widget.CreateShortcut")} \"{targetName}\"",
+            FileDropIntent.Link => _localizationService.Format(
+                "Widget.ShowInWidget",
+                targetName),
             FileDropIntent.Copy => _localizationService.Format(
                 "Widget.CopyToFolder",
                 targetName),
@@ -122,6 +181,27 @@ public sealed partial class FileSurfaceContent
                 targetName),
             _ => string.Empty
         };
+    }
+
+    private void ShowImportReceipt(
+        bool? moveWhenMapped,
+        FileDropIntent? intentOverride,
+        int count,
+        string feedbackKey)
+    {
+        // The count receipt is the drop-in half of the result hint setting:
+        // closing it switches the setting off.
+        ShowFeedback(new(
+            _localizationService.Format(
+                moveWhenMapped == true
+                    ? "Widget.MovedCount"
+                    : intentOverride == FileDropIntent.Link
+                        ? "Widget.ShownCount"
+                        : "Widget.PastedCount",
+                count),
+            WidgetFeedbackSeverity.Success,
+            feedbackKey,
+            DismissAction: DisableDragOutResultHintAsync));
     }
 
     private static string GetShortcutDisplayName(
@@ -228,8 +308,6 @@ public sealed partial class FileSurfaceContent
         Directory.CreateDirectory(destination);
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var created = new List<string>();
-        DesktopOriginalsService? originals = App.Current?.DesktopOriginals;
-        var grouped = new List<(DesktopOriginalCandidate Original, string Link)>();
         foreach (DroppedFilePath droppedFile in droppedFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -250,7 +328,6 @@ public sealed partial class FileSurfaceContent
                 continue;
             }
 
-            DesktopOriginalCandidate? original = originals?.Capture(source);
             bool copyExistingShortcut = !isFolder && ShortcutHelper.IsShortcutPath(source);
             string linkPath = FileService.GetAvailablePath(
                 Path.Combine(destination, copyExistingShortcut
@@ -292,18 +369,9 @@ public sealed partial class FileSurfaceContent
 
             created.Add(linkPath);
             reserved.Add(linkPath);
-            if (original is not null)
-            {
-                grouped.Add((original, linkPath));
-            }
             // Keep long multi-file drops responsive without moving COM work to
             // an MTA thread (the C# shortcut backend is apartment-sensitive).
             await Task.Yield();
-        }
-
-        if (grouped.Count > 0)
-        {
-            await originals!.RecordAsync(WidgetId, grouped);
         }
 
         return created;

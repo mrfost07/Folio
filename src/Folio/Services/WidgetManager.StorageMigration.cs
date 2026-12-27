@@ -53,6 +53,7 @@ public sealed partial class WidgetManager
                     widget.ManagedFolderName = folder.ManagedFolderName;
                     widget.MappedFolderPath = folder.DestinationFolder;
                 }
+                FollowMigratedFolders(folders, toDestination: true);
                 if (!await _settingsService.SaveCheckedAsync())
                     throw new IOException("The verified copy was retained, but the new storage settings could not be saved.");
             }
@@ -65,6 +66,7 @@ public sealed partial class WidgetManager
                     widget.ManagedFolderName = folder.OriginalManagedFolderName;
                     widget.MappedFolderPath = folder.OriginalMappedFolderPath;
                 }
+                FollowMigratedFolders(folders, toDestination: false);
                 // Original files never moved. The durable journal also repairs
                 // an interrupted two-document commit on next startup.
                 await _settingsService.SaveCheckedAsync(notifySubscribers: false);
@@ -145,6 +147,7 @@ public sealed partial class WidgetManager
                         widgets[i]!.MappedFolderPath = journal.Folders[i].OriginalMappedFolderPath;
                         widgets[i]!.ManagedFolderName = journal.Folders[i].OriginalManagedFolderName;
                     }
+                    FollowMigratedFolders(journal.Folders, toDestination: false);
                     if (await _settingsService.SaveCheckedAsync(notifySubscribers: false))
                     {
                         journal.State = "Verified";
@@ -162,6 +165,26 @@ public sealed partial class WidgetManager
         string newRoot = SettingsService.NormalizeManagedStorageRootPath(newRootPath);
         var folders = BuildStorageMigrationFolders(oldRoot, newRoot, GetStorageMigrationWidgets());
         return StorageMigration.PreviewAsync(newRoot, folders, token);
+    }
+
+    /// <summary>
+    /// Manual order, stacks and items shown in place hold absolute paths, in the
+    /// moved widgets and in any widget that shows a file from one of them.
+    /// </summary>
+    private void FollowMigratedFolders(
+        IReadOnlyList<ManagedStorageMigrationFolder> folders,
+        bool toDestination)
+    {
+        _settingsService.MutateGraphUnderLock(() =>
+        {
+            foreach (ManagedStorageMigrationFolder folder in folders)
+            {
+                (string from, string to) = toDestination
+                    ? (folder.SourceFolder, folder.DestinationFolder)
+                    : (folder.DestinationFolder, folder.SourceFolder);
+                WidgetLinkedItems.RebaseFolder(_settingsService.Settings.WidgetLayout.Widgets, from, to);
+            }
+        });
     }
 
     private List<WidgetConfig> GetStorageMigrationWidgets() => _settingsService.Settings.WidgetLayout.Widgets

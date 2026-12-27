@@ -287,6 +287,11 @@ public sealed class SearchEngineService : IDisposable
                 AddShortcut(item.Path, widget.Name);
             }
 
+            foreach (string linked in WidgetLinkedItems.Get(widget))
+            {
+                AddShortcut(linked, widget.Name);
+            }
+
             if (!string.IsNullOrWhiteSpace(widget.MappedFolderPath))
             {
                 foreach (string shortcut in EnumerateShortcutFilesSafely(
